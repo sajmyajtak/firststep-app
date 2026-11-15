@@ -1,62 +1,35 @@
 export const APP_NAME = "FirstStep";
 
 export const CATEGORIES = [
-  { id: "art", label: "Umění a ilustrace", emoji: "🎨" },
-  { id: "music", label: "Hudba", emoji: "🎧" },
-  { id: "podcast", label: "Podcasty", emoji: "🎙️" },
-  { id: "video", label: "Video a film", emoji: "🎬" },
-  { id: "writing", label: "Psaní a literatura", emoji: "✍️" },
-  { id: "games", label: "Hry", emoji: "🎮" },
-  { id: "education", label: "Vzdělávání", emoji: "📚" },
-  { id: "food", label: "Jídlo a vaření", emoji: "🍳" },
-  { id: "photo", label: "Fotografie", emoji: "📷" },
-  { id: "fitness", label: "Zdraví a fitness", emoji: "💪" },
-  { id: "tech", label: "Technologie", emoji: "💻" },
-  { id: "other", label: "Ostatní", emoji: "✨" },
+  { id: "banks", label: "Banky a účty", short: "Banky", emoji: "🏦" },
+  { id: "invest", label: "Spoření a investice", short: "Investice", emoji: "📈" },
+  { id: "energy", label: "Energie", short: "Energie", emoji: "⚡" },
+  { id: "telco", label: "Tarify a internet", short: "Tarify", emoji: "📱" },
+  { id: "insurance", label: "Pojištění", short: "Pojištění", emoji: "🛡️" },
+  { id: "shopping", label: "Nákupy a cashback", short: "Nákupy", emoji: "🛍️" },
+  { id: "apps", label: "Aplikace a předplatné", short: "Aplikace", emoji: "✨" },
 ] as const;
 
 export type CategoryId = (typeof CATEGORIES)[number]["id"];
 
-export function categoryLabel(id: string) {
-  return CATEGORIES.find((c) => c.id === id)?.label ?? "Ostatní";
+export function category(id: string) {
+  return CATEGORIES.find((c) => c.id === id) ?? { id, label: "Ostatní", short: "Ostatní", emoji: "🎁" };
 }
 
-export const ACCENT_COLORS = [
-  "#7c5cff",
-  "#ff5c8a",
-  "#ff7a45",
-  "#f5b700",
-  "#22c55e",
-  "#14b8a6",
-  "#0ea5e9",
-  "#6366f1",
-  "#e11d48",
-  "#111827",
-];
+export const DIFFICULTY_LABEL = {
+  easy: "Snadné",
+  medium: "Střední",
+  hard: "Náročnější",
+} as const;
 
-/** Slugs that cannot be used for creator pages because they collide with routes. */
-export const RESERVED_SLUGS = new Set([
-  "api",
-  "login",
-  "signup",
-  "logout",
-  "explore",
-  "feed",
-  "studio",
-  "settings",
-  "memberships",
-  "notifications",
-  "messages",
-  "checkout",
-  "posts",
-  "admin",
-  "help",
-  "about",
-  "terms",
-  "privacy",
-  "pricing",
-  "_next",
-  "static",
-  "seed",
-  "favicon.ico",
-]);
+const num = (v: string | undefined, fallback: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+
+/** Minimum wallet balance for a payout, in haléře. */
+export const MIN_PAYOUT = num(process.env.MIN_PAYOUT_CZK, 200) * 100;
+/** Bonus for both the inviter and the invited friend, in haléře. */
+export const REFERRAL_BONUS = num(process.env.REFERRAL_BONUS_CZK, 100) * 100;
+/** Daily bonus for streak day 1–7 (cycles), in haléře. */
+export const DAILY_BONUS_SCHEDULE = [100, 100, 200, 200, 300, 300, 1000];

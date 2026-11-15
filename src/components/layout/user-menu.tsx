@@ -1,6 +1,6 @@
 "use client";
 
-import { CreditCard, LayoutDashboard, LogOut, Settings, Sparkles, User } from "lucide-react";
+import { Bell, Gift, ListChecks, LogOut, Settings, Shield, Users, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { logoutAction } from "@/actions/auth";
@@ -9,10 +9,10 @@ import { ThemeToggle } from "./theme-toggle";
 
 export function UserMenu({
   user,
-  creatorSlug,
+  isAdmin,
 }: {
   user: { name: string; email: string; avatarUrl: string | null };
-  creatorSlug: string | null;
+  isAdmin: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -62,26 +62,29 @@ export function UserMenu({
             </div>
           </div>
           <div className="my-1 h-px bg-border" />
-          {creatorSlug ? (
-            <>
-              <Link href="/studio" className={item}>
-                <LayoutDashboard /> Studio tvůrce
-              </Link>
-              <Link href={`/${creatorSlug}`} className={item}>
-                <User /> Moje stránka
-              </Link>
-            </>
-          ) : (
-            <Link href="/studio/onboarding" className={item}>
-              <Sparkles /> Začít tvořit
-            </Link>
-          )}
-          <Link href="/memberships" className={item}>
-            <CreditCard /> Moje členství
+          <Link href="/moje-vyzvy" className={item}>
+            <ListChecks /> Moje výzvy
           </Link>
-          <Link href="/settings" className={item}>
+          <Link href="/penezenka" className={item}>
+            <Wallet /> Peněženka
+          </Link>
+          <Link href="/nabidky" className={item + " md:hidden"}>
+            <Gift /> Nabídky
+          </Link>
+          <Link href="/pozvi-pratele" className={item}>
+            <Users /> Pozvi přátele
+          </Link>
+          <Link href="/oznameni" className={item + " md:hidden"}>
+            <Bell /> Oznámení
+          </Link>
+          <Link href="/nastaveni" className={item}>
             <Settings /> Nastavení
           </Link>
+          {isAdmin && (
+            <Link href="/admin" className={item}>
+              <Shield /> Administrace
+            </Link>
+          )}
           <div className="my-1 h-px bg-border" />
           <div className="flex items-center justify-between px-3 py-1.5">
             <span className="text-sm text-muted-fg">Motiv</span>

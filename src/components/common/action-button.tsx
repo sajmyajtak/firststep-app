@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type ComponentProps, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 type ActionResult = { error?: string; ok?: boolean } | void | undefined | null;
 
@@ -33,6 +34,7 @@ export function ActionButton({
   return (
     <Button
       {...props}
+      className={cn(props.className, armed && "w-auto px-3")}
       disabled={pending || props.disabled}
       onClick={() => {
         if (confirm && !armed) {

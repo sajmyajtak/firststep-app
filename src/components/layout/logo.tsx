@@ -6,9 +6,9 @@ export function LogoMark({ className }: { className?: string }) {
     <svg viewBox="0 0 32 32" className={cn("size-8", className)} aria-hidden>
       <defs>
         <linearGradient id="fs-g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="oklch(0.62 0.22 285)" />
-          <stop offset="0.55" stopColor="oklch(0.66 0.24 340)" />
-          <stop offset="1" stopColor="oklch(0.78 0.16 60)" />
+          <stop offset="0" stopColor="oklch(0.55 0.15 200)" />
+          <stop offset="0.55" stopColor="oklch(0.6 0.16 162)" />
+          <stop offset="1" stopColor="oklch(0.8 0.18 128)" />
         </linearGradient>
       </defs>
       <rect width="32" height="32" rx="10" fill="url(#fs-g)" />

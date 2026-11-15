@@ -3,17 +3,18 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: oklch(0.985 0.003 285);
-  --bg-subtle: oklch(0.965 0.005 285);
-  --fg: oklch(0.2 0.02 285);
+  --bg: oklch(0.985 0.004 165);
+  --bg-subtle: oklch(0.965 0.006 165);
+  --fg: oklch(0.21 0.02 200);
   --card: oklch(1 0 0);
-  --muted: oklch(0.955 0.006 285);
-  --muted-fg: oklch(0.5 0.02 285);
-  --border: oklch(0.91 0.008 285);
-  --ring: oklch(0.62 0.21 285);
-  --brand: oklch(0.6 0.22 285);
+  --muted: oklch(0.955 0.007 170);
+  --muted-fg: oklch(0.5 0.02 200);
+  --border: oklch(0.91 0.01 170);
+  --ring: oklch(0.6 0.15 162);
+  --brand: oklch(0.58 0.15 162);
   --brand-fg: oklch(0.99 0 0);
-  --brand-soft: oklch(0.95 0.04 285);
+  --brand-soft: oklch(0.95 0.045 162);
+  --money: oklch(0.55 0.15 155);
   --success: oklch(0.62 0.16 155);
   --danger: oklch(0.6 0.21 25);
   --warning: oklch(0.75 0.15 75);
@@ -22,17 +23,18 @@
 }
 
 .dark {
-  --bg: oklch(0.15 0.012 285);
-  --bg-subtle: oklch(0.18 0.014 285);
-  --fg: oklch(0.96 0.005 285);
-  --card: oklch(0.195 0.014 285);
-  --muted: oklch(0.24 0.015 285);
-  --muted-fg: oklch(0.7 0.015 285);
-  --border: oklch(0.29 0.015 285);
-  --ring: oklch(0.7 0.18 285);
-  --brand: oklch(0.68 0.19 285);
-  --brand-fg: oklch(0.15 0.02 285);
-  --brand-soft: oklch(0.28 0.06 285);
+  --bg: oklch(0.15 0.01 200);
+  --bg-subtle: oklch(0.18 0.012 200);
+  --fg: oklch(0.96 0.006 170);
+  --card: oklch(0.195 0.013 200);
+  --muted: oklch(0.24 0.014 200);
+  --muted-fg: oklch(0.7 0.015 190);
+  --border: oklch(0.29 0.014 200);
+  --ring: oklch(0.74 0.15 162);
+  --brand: oklch(0.74 0.15 162);
+  --brand-fg: oklch(0.17 0.03 170);
+  --brand-soft: oklch(0.29 0.05 165);
+  --money: oklch(0.78 0.16 155);
   --success: oklch(0.72 0.15 155);
   --danger: oklch(0.68 0.19 25);
   --warning: oklch(0.8 0.14 75);
@@ -55,6 +57,7 @@
   --color-brand: var(--brand);
   --color-brand-fg: var(--brand-fg);
   --color-brand-soft: var(--brand-soft);
+  --color-money: var(--money);
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-warning: var(--warning);
@@ -124,7 +127,7 @@
 
 @layer components {
   .text-gradient {
-    background: linear-gradient(100deg, oklch(0.6 0.22 285), oklch(0.66 0.24 340) 50%, oklch(0.75 0.17 55));
+    background: linear-gradient(100deg, oklch(0.58 0.15 162), oklch(0.62 0.13 200) 50%, oklch(0.72 0.18 130));
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;

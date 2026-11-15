@@ -7,17 +7,17 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "FirstStep — přímá podpora pro tvůrce",
+    default: "FirstStep — sbírej odměny za první kroky",
     template: "%s · FirstStep",
   },
   description:
-    "FirstStep propojuje tvůrce s jejich nejvěrnějšími fanoušky. Měsíční členství, exkluzivní obsah a komunita bez algoritmů.",
+    "Založ si účet v bance, změň tarif nebo dodavatele energie a dostaň za to skutečné peníze. Všechny odměny přehledně na jednom místě.",
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fafafc" },
-    { media: "(prefers-color-scheme: dark)", color: "#131218" },
+    { media: "(prefers-color-scheme: light)", color: "#f7fbf9" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1516" },
   ],
 };
 

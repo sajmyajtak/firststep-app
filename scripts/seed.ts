@@ -1,15 +1,22 @@
 /**
- * Seeds the database with demo creators, fans, tiers, posts, memberships
- * and 12 months of payment history.
+ * Seeds the database with demo partners, offers, users, claims, wallet
+ * transactions, payouts and referrals.
  *
- *   npm run db:seed
+ *   npm run db:seed        (WIPES all existing data)
  *
  * Demo logins (password "heslo1234"):
- *   fan@firststep.cz   – fan with several memberships
- *   anna@firststep.cz  – creator with members and earnings
+ *   demo@firststep.cz   – user with rewards, pending claims and history
+ *   admin@firststep.cz  – administrator
+ *
+ * All partners below are fictional. Replace them with real partners and
+ * affiliate links in the admin before going live.
  */
 import "dotenv/config";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { deflateSync } from "node:zlib";
 import bcrypt from "bcryptjs";
+import type { ClaimStatus } from "../src/lib/db/schema";
 
 const { db, client } = await import("../src/lib/db/index");
 const s = await import("../src/lib/db/schema");
@@ -24,17 +31,24 @@ function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const rand = rng(42);
+const rand = rng(7);
 const pick = <T,>(arr: readonly T[]) => arr[Math.floor(rand() * arr.length)]!;
 const DAY = 86_400_000;
 const now = Date.now();
-const FEE = Number(process.env.PLATFORM_FEE_PERCENT ?? 8);
+const ago = (days: number) => new Date(now - days * DAY);
+const kc = (n: number) => n * 100;
+const REFERRAL_BONUS = Number(process.env.REFERRAL_BONUS_CZK ?? 100) * 100;
 
-function addMonths(d: Date, m: number) {
-  const x = new Date(d);
-  x.setMonth(x.getMonth() + m);
-  return x;
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const usedCodes = new Set<string>();
+function refCode() {
+  let c = "";
+  do c = Array.from({ length: 7 }, () => CODE_ALPHABET[Math.floor(rand() * CODE_ALPHABET.length)]).join("");
+  while (usedCodes.has(c));
+  usedCodes.add(c);
+  return c;
 }
+const clickId = () => Array.from({ length: 24 }, () => Math.floor(rand() * 16).toString(16)).join("");
 
 async function insertMany<T>(table: Parameters<typeof db.insert>[0], rows: T[], size = 200) {
   for (let i = 0; i < rows.length; i += size) {
@@ -44,652 +58,705 @@ async function insertMany<T>(table: Parameters<typeof db.insert>[0], rows: T[], 
 }
 
 /* ------------------------------------------------------------------ */
-/* Wipe                                                                 */
+/* Placeholder "screenshot" PNGs used as proof of completion            */
 /* ------------------------------------------------------------------ */
-for (const t of [
-  s.messages,
-  s.notifications,
-  s.comments,
-  s.postLikes,
-  s.payments,
-  s.posts,
-  s.memberships,
-  s.tiers,
-  s.creators,
-  s.sessions,
-  s.users,
-]) {
-  await db.delete(t);
+function crc32(buf: Buffer) {
+  let c = ~0;
+  for (const b of buf) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  }
+  return ~c >>> 0;
+}
+function png(width: number, height: number, pixel: (x: number, y: number) => [number, number, number]) {
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * (width * 3 + 1)] = 0;
+    for (let x = 0; x < width; x++) {
+      const [r, g, b] = pixel(x, y);
+      const o = y * (width * 3 + 1) + 1 + x * 3;
+      raw[o] = r;
+      raw[o + 1] = g;
+      raw[o + 2] = b;
+    }
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(td));
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+const uploadDir = path.resolve(process.env.UPLOAD_DIR ?? "./data/uploads");
+mkdirSync(uploadDir, { recursive: true });
+const proofUrls: string[] = [];
+const proofColors: [number, number, number][] = [
+  [16, 185, 129],
+  [14, 165, 233],
+  [99, 102, 241],
+  [245, 158, 11],
+];
+for (const [i, accent] of proofColors.entries()) {
+  // a phone-screenshot-like image: header bar, a big check circle, a few text lines
+  const name = `00000000-0000-4000-8000-00000000000${i + 1}.png`;
+  const buf = png(240, 420, (x, y) => {
+    if (y < 56) return accent;
+    const dx = x - 120;
+    const dy = y - 150;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 46) return d > 40 ? accent : [240, 253, 244];
+    if (y > 230 && y < 242 && x > 40 && x < 200) return [60, 60, 70];
+    if (y > 258 && y < 266 && x > 60 && x < 180) return [170, 170, 180];
+    if (y > 280 && y < 288 && x > 50 && x < 190) return [170, 170, 180];
+    if (y > 340 && y < 380 && x > 30 && x < 210) return accent;
+    return [248, 250, 252];
+  });
+  writeFileSync(path.join(uploadDir, name), buf);
+  proofUrls.push(`/api/files/${name}`);
 }
 
+/* ------------------------------------------------------------------ */
+/* Wipe                                                                 */
+/* ------------------------------------------------------------------ */
+for (const t of [s.notifications, s.transactions, s.payouts, s.claims, s.offers, s.partners, s.sessions, s.users]) {
+  await db.delete(t);
+}
 const passwordHash = await bcrypt.hash("heslo1234", 10);
 
 /* ------------------------------------------------------------------ */
-/* Creators                                                             */
+/* Partners & offers (fictional)                                        */
 /* ------------------------------------------------------------------ */
-type SeedTier = { name: string; price: number; description: string; benefits: string[]; maxMembers?: number };
-type SeedPost = {
-  title: string;
-  body: string;
-  access: "public" | "members" | "paid";
-  tier?: number; // index into tiers for minimum tier
-  images?: number[]; // post art indexes 1..4
-  pinned?: boolean;
-  daysAgo: number;
-};
-type SeedCreator = {
-  key: string;
-  email: string;
-  name: string;
+type SeedOffer = {
+  partner: string;
+  color: string;
+  website: string;
   slug: string;
+  title: string;
   category: string;
-  headline: string;
-  accent: string;
-  about: string;
-  links: { label: string; url: string }[];
-  owner?: string; // personal name when the page name differs
-  popularity: number; // relative number of members
-  ageMonths: number;
-  tiers: SeedTier[];
-  posts: SeedPost[];
+  reward: number;
+  summary: string;
+  description: string;
+  steps: string[];
+  terms: string;
+  time: number;
+  difficulty: "easy" | "medium" | "hard";
+  confirmDays: number;
+  proof?: boolean;
+  featured?: boolean;
+  endsInDays?: number;
+  popularity: number;
 };
 
-const CREATORS: SeedCreator[] = [
+const OFFERS: SeedOffer[] = [
   {
-    key: "anna",
-    email: "anna@firststep.cz",
-    name: "Anna Kovářová",
-    slug: "annakovarova",
-    category: "art",
-    headline: "Kreslím komiks „Holka z paneláku“ a učím digitální ilustraci",
-    accent: "#ff5c8a",
-    about:
-      "Ahoj! Jsem Anna, ilustrátorka z Brna. Už pět let kreslím webkomiks Holka z paneláku o dospívání na sídlišti, kávě a věčném hledání sebe sama.\n\nDíky vaší podpoře můžu kreslit na plný úvazek. Každý týden vychází nová stránka komiksu, jednou měsíčně natáčím záznam celé kresby od skici po finální barvy a podporovatelé dostávají PSD soubory a štětce, které sama používám.\n\nDěkuju, že jste tu. ❤️",
-    links: [
-      { label: "Instagram", url: "https://instagram.com" },
-      { label: "Web s komiksem", url: "https://example.com" },
+    partner: "Horizont Banka",
+    color: "#0ea5e9",
+    website: "https://example.com/horizont",
+    slug: "horizont-banka-ucet",
+    title: "Založ si Účet Horizont a 5× zaplať kartou",
+    category: "banks",
+    reward: 1500,
+    summary: "Běžný účet zdarma bez podmínek. Stačí ho otevřít online a během měsíce 5× zaplatit kartou.",
+    description:
+      "Účet Horizont je zdarma napořád, bez podmínek na příjem. Výběry z bankomatů v ČR zdarma, platby mobilem a okamžité platby v ceně.",
+    steps: [
+      "Klikni na „Začít“ a vyplň online žádost (cca 10 minut).",
+      "Ověř svou totožnost v aplikaci banky pomocí dokladu.",
+      "Do 30 dnů od založení zaplať kartou alespoň 5× (libovolná částka).",
+      "Pošli nám snímek obrazovky s potvrzením o založení účtu.",
     ],
+    terms:
+      "Odměna platí pro nové klienty banky starší 18 let, kteří v posledních 24 měsících neměli u Horizont Banky účet. Účet musí být založen přes odkaz v aplikaci. Banka potvrzuje splnění do 45 dnů.",
+    time: 15,
+    difficulty: "medium",
+    confirmDays: 45,
+    featured: true,
     popularity: 1,
-    ageMonths: 14,
-    tiers: [
-      {
-        name: "Kafíčko",
-        price: 7900,
-        description: "Malá podpora, velká radost. Dostaneš přístup ke všem stránkám o týden dřív.",
-        benefits: ["Nové stránky komiksu o týden dřív", "Příspěvky jen pro členy", "Moje nekonečná vděčnost"],
-      },
-      {
-        name: "Skicář",
-        price: 19900,
-        description: "Pro ty, kdo chtějí nakouknout pod pokličku a naučit se něco nového.",
-        benefits: ["Vše z úrovně Kafíčko", "Měsíční timelapse celé kresby", "Skici a koncepty postav", "Moje štětce pro Procreate"],
-      },
-      {
-        name: "Mecenáš umění",
-        price: 49900,
-        description: "Nejvyšší forma podpory — a k tomu fyzický dárek jednou za čtvrtletí.",
-        benefits: ["Vše z úrovně Skicář", "PSD soubory všech stránek", "Podepsaný print poštou každé čtvrtletí", "Tvé jméno v tiráži komiksu"],
-        maxMembers: 30,
-      },
-    ],
-    posts: [
-      {
-        title: "Vítejte na mé stránce! Co tu najdete 👋",
-        body: "Ahoj všichni! Tohle je místo, kde sdílím všechno, co souvisí s Holkou z paneláku i s mou další tvorbou.\n\nVeřejně tu najdete novinky a občas nějakou skicu. Členové dostávají stránky komiksu o týden dřív, timelapse videa a zákulisí. Úplně nahoře jsou pak PSD soubory a printy.\n\nDěkuju, že jste tu se mnou!",
-        access: "public",
-        pinned: true,
-        images: [1],
-        daysAgo: 160,
-      },
-      {
-        title: "Kapitola 12, strana 4 — Ztracené klíče",
-        body: "Nová stránka je tady! Tentokrát jsem si hrála s nočním osvětlením sídliště. Dejte vědět, jestli poznáte, který panelák to je 😄",
-        access: "members",
-        images: [2],
-        daysAgo: 2,
-      },
-      {
-        title: "Timelapse: od skici po barvy (47 minut)",
-        body: "Celý proces kresby titulní stránky kapitoly 12. Ve videu komentuju, proč volím jaké barvy a jak pracuju se světlem.\n\nPSD i štětce najdete v příloze pro úroveň Mecenáš umění.",
-        access: "paid",
-        tier: 1,
-        images: [3, 4],
-        daysAgo: 6,
-      },
-      {
-        title: "Koncepty nové postavy: Babi Hedvika",
-        body: "Do příběhu přichází nová postava — babička, která ví všechno o všech v domě. Tady jsou tři varianty. Která se vám líbí nejvíc?",
-        access: "paid",
-        tier: 1,
-        images: [2, 1, 4],
-        daysAgo: 13,
-      },
-      {
-        title: "Jak kreslím mraky za 5 minut (mini tutoriál)",
-        body: "Spousta z vás se ptala na mraky na pozadí. Tady je můj postup ve třech krocích:\n\n1. Velký měkký štětec, světlá barva oblohy.\n2. Tvar mraků gumou s nízkou průhledností.\n3. Pár ostrých hran nahoře, kam svítí slunce.\n\nA hotovo! Zkuste to a pošlete mi výsledky.",
-        access: "public",
-        images: [4],
-        daysAgo: 20,
-      },
-      {
-        title: "Kapitola 12, strana 3",
-        body: "Strana 3 je venku. Děkuju za trpělivost — tahle mi trvala skoro dvakrát déle než obvykle kvůli všem těm detailům v kuchyni.",
-        access: "members",
-        images: [1],
-        daysAgo: 9,
-      },
-      {
-        title: "PSD balíček — kapitola 11",
-        body: "Kompletní vrstvené soubory všech stránek kapitoly 11. Prosím, nesdílejte je dál — jsou jen pro vás. 💛",
-        access: "paid",
-        tier: 2,
-        daysAgo: 30,
-      },
-      {
-        title: "Měsíční report: co se povedlo v říjnu",
-        body: "Říjen byl náročný, ale krásný. Vyšly 4 stránky, jeden timelapse a díky vám jsem si mohla koupit nový tablet. Děkuju každému z vás!\n\nV listopadu chystám speciální příběh o Dušičkách.",
-        access: "members",
-        daysAgo: 40,
-      },
-    ],
   },
   {
-    key: "tomas",
-    owner: "Tomáš Horák",
-    email: "tomas@firststep.cz",
-    name: "Hlučné ticho",
-    slug: "hlucneticho",
-    category: "podcast",
-    headline: "Podcast o lidech, kteří změnili obor. Každé úterý nový díl.",
-    accent: "#f5b700",
-    about:
-      "Hlučné ticho je rozhovorový podcast Tomáše Horáka. Bavíme se s lidmi, kteří v půlce kariéry zahodili jistotu a začali znovu — od programátorek, které se staly truhlářkami, po manažery, kteří teď pečou chleba.\n\nPodcast je zdarma a vždycky bude. Členové ale dostávají rozšířené verze rozhovorů bez střihu, bonusové díly a hlasují o dalších hostech.",
-    links: [{ label: "Spotify", url: "https://open.spotify.com" }],
-    popularity: 0.8,
-    ageMonths: 12,
-    tiers: [
-      { name: "Posluchač", price: 5900, description: "Podpoř nezávislý podcast.", benefits: ["Díly o den dřív", "Jméno v poděkování"] },
-      { name: "Insider", price: 14900, description: "Celé nesestříhané rozhovory a bonusy.", benefits: ["Vše z úrovně Posluchač", "Nesestříhané verze rozhovorů", "Měsíční bonusový díl", "Hlasování o hostech"] },
+    partner: "Nova Banka",
+    color: "#e11d48",
+    website: "https://example.com/nova",
+    slug: "nova-banka-ucet-plus",
+    title: "Otevři si účet Nova Plus a nastav si příjem",
+    category: "banks",
+    reward: 1000,
+    summary: "Účet s cashbackem 1 % z plateb kartou. Odměna za založení a první příchozí platbu.",
+    description: "Nova Plus vrací 1 % z každé platby kartou a nabízí spořicí účet až s 4,5 % úrokem.",
+    steps: [
+      "Založ účet online přes náš odkaz.",
+      "Pošli na účet první příchozí platbu (např. výplatu) alespoň 1 000 Kč.",
+      "Potvrď nám splnění.",
     ],
-    posts: [
-      { title: "Díl 87: Z korporátu do truhlárny", body: "Jana dvanáct let řídila projekty v bance. Dnes vyrábí stoly z masivu a říká, že je poprvé v životě klidná. Proč se rozhodla skončit a co jí to vzalo?", access: "public", images: [1], daysAgo: 3, pinned: true },
-      { title: "Nesestříhaná verze: Jana (2 h 14 min)", body: "Celý rozhovor bez střihu — včetně části o penězích, kterou jsme do veřejné verze nedali.", access: "paid", tier: 1, daysAgo: 3 },
-      { title: "Hlasování: kdo bude host v prosinci?", body: "Máme tři kandidáty: bývalého pilota, který teď učí jógu, lékařku, která založila kavárnu, a programátora, který odešel na farmu. Pište do komentářů!", access: "members", daysAgo: 8 },
-      { title: "Bonus: Jak vzniká jeden díl", body: "Zákulisí — od prvního e-mailu hostovi po finální mix. Ukazuju i svůj (velmi levný) mikrofon.", access: "paid", tier: 1, images: [2], daysAgo: 25 },
-      { title: "Díl 86: Pekař z Excelu", body: "Martin byl finanční analytik. Teď vstává ve 3 ráno a peče kváskový chleba pro půlku Olomouce.", access: "public", daysAgo: 10 },
-    ],
-  },
-  {
-    key: "lucie",
-    owner: "Lucie Benešová",
-    email: "lucie@firststep.cz",
-    name: "Kuchyně bez stresu",
-    slug: "kuchynebezstresu",
-    category: "food",
-    headline: "Rychlé večeře pro unavené lidi. Recepty do 30 minut.",
-    accent: "#ff7a45",
-    about:
-      "Jsem Lucie a vařím pro lidi, kteří po práci nemají sílu na nic složitého. Žádné exotické suroviny, žádné hodiny u plotny — jen dobré jídlo z věcí, které seženete v každém supermarketu.\n\nČlenové dostávají týdenní jídelníček s nákupním seznamem a přístup k archivu 200+ receptů.",
-    links: [{ label: "Instagram", url: "https://instagram.com" }],
-    popularity: 0.65,
-    ageMonths: 10,
-    tiers: [
-      { name: "Ochutnávka", price: 4900, description: "Nové recepty každý týden.", benefits: ["Recepty jen pro členy", "Komunitní diskuze"] },
-      { name: "Plný talíř", price: 12900, description: "Týdenní plánování bez přemýšlení.", benefits: ["Vše z úrovně Ochutnávka", "Týdenní jídelníček + nákupní seznam", "Archiv 200+ receptů ke stažení"] },
-    ],
-    posts: [
-      { title: "Krémové těstoviny s houbami za 20 minut", body: "Ingredience: 300 g těstovin, 250 g žampionů, cibule, česnek, 200 ml smetany, parmazán, petržel.\n\nCibuli a česnek osmahni, přidej nakrájené houby a nech je pořádně zezlátnout. Zalij smetanou, přidej hrst parmazánu a uvařené těstoviny. Hotovo!", access: "public", images: [1], daysAgo: 1, pinned: true },
-      { title: "Jídelníček na 47. týden + nákupní seznam", body: "Pondělí: kuřecí stehna s bramborami z jednoho plechu\nÚterý: čočkový dhal\nStředa: rizoto s hráškem\nČtvrtek: wrapy s cizrnou\nPátek: domácí pizza\n\nNákupní seznam najdete níže.", access: "paid", tier: 1, images: [2], daysAgo: 4 },
-      { title: "5 věcí, které mám vždycky v mrazáku", body: "Hrášek, špenát, nakrájená cibule, strouhaný sýr a uvařená rýže v sáčcích. S nimi zvládnu večeři i ve dnech, kdy nemám vůbec čas nakoupit.", access: "members", images: [3], daysAgo: 12 },
-      { title: "Nejlepší banánový chlebník (bez mixéru)", body: "Tři přezrálé banány, jedna miska, jedna vidlička. Recept, který zvládne i dítě.", access: "public", images: [4], daysAgo: 18 },
-    ],
-  },
-  {
-    key: "jakub",
-    owner: "Jakub Novák",
-    email: "jakub@firststep.cz",
-    name: "Pixel Forge",
-    slug: "pixelforge",
-    category: "games",
-    headline: "Vyvíjím pixel-art RPG „Hvozd“ a sdílím každý krok vývoje",
-    accent: "#22c55e",
-    about:
-      "Jsem Jakub a třetí rok po večerech vyvíjím Hvozd — pixel-art RPG inspirované českými pohádkami. Na FirstStep sdílím devlogy, buildy ke stažení a hlasování o funkcích.\n\nVaše podpora mi umožnila odejít z práce na poloviční úvazek a věnovat se hře naplno.",
-    links: [
-      { label: "itch.io", url: "https://itch.io" },
-      { label: "Discord", url: "https://discord.com" },
-    ],
+    terms: "Pro nové klienty. Příchozí platba musí dorazit do 60 dnů od založení účtu.",
+    time: 12,
+    difficulty: "medium",
+    confirmDays: 60,
     popularity: 0.7,
-    ageMonths: 11,
-    tiers: [
-      { name: "Hráč", price: 9900, description: "Sleduj vývoj zblízka.", benefits: ["Devlogy jen pro členy", "Přístup na Discord"] },
-      { name: "Beta tester", price: 24900, description: "Hraj nové buildy jako první.", benefits: ["Vše z úrovně Hráč", "Měsíční build hry", "Hlasování o funkcích"] },
-      { name: "Legendární hrdina", price: 79900, description: "Staň se součástí hry.", benefits: ["Vše z úrovně Beta tester", "NPC postava podle tebe", "Fyzická krabicová edice"], maxMembers: 20 },
-    ],
-    posts: [
-      { title: "Devlog #42: Nový systém soubojů", body: "Po třech měsících jsem kompletně přepsal souboje. Místo tahového systému teď máme aktivní pauzu — a hraje se to mnohem líp. Video a podrobnosti uvnitř.", access: "members", images: [1, 2], daysAgo: 5 },
-      { title: "Build 0.9.3 ke stažení", body: "Nový build obsahuje druhou kapitolu, opravy 40+ chyb a úplně nový soundtrack. Odkaz ke stažení je níže.", access: "paid", tier: 1, images: [3], daysAgo: 11 },
-      { title: "Proč dělám hru podle českých pohádek", body: "Vodníci, bludičky, Polednice. Česká mytologie je neskutečně bohatá a ve hrách skoro nevyužitá. Tady je pár důvodů, proč jsem se do toho pustil.", access: "public", images: [4], daysAgo: 30, pinned: true },
-      { title: "Hlasování: jakou zbraň přidat?", body: "Kosa, cep, nebo prak? Výsledek rozhodne, co přidám do další verze.", access: "paid", tier: 1, daysAgo: 16 },
-    ],
   },
   {
-    key: "klara",
-    email: "klara@firststep.cz",
-    name: "Klára Svobodová",
-    slug: "klarasvobodova",
-    category: "photo",
-    headline: "Krajinářská fotografie z hor a severu. Presety a výpravy.",
-    accent: "#0ea5e9",
-    about: "Fotím hory, fjordy a ticho. Členové dostávají plné rozlišení fotek na tapety, moje Lightroom presety a jednou ročně jedeme spolu na fotovýpravu.",
-    links: [{ label: "Portfolio", url: "https://example.com" }],
-    popularity: 0.45,
-    ageMonths: 8,
-    tiers: [
-      { name: "Tapety", price: 6900, description: "Každý měsíc 10 fotek v plném rozlišení.", benefits: ["Fotky v plném rozlišení", "Příběhy z cest"] },
-      { name: "Fotograf", price: 19900, description: "Nauč se fotit jako já.", benefits: ["Vše z úrovně Tapety", "Lightroom presety", "Měsíční rozbor fotky"] },
-    ],
-    posts: [
-      { title: "Lofoty v listopadu: polární záře a déšť", body: "Deset dní, devět deštivých. Ale ta jedna noc stála za to.", access: "public", images: [1, 2, 3], daysAgo: 7 },
-      { title: "Tapety: listopadová kolekce", body: "10 fotek v rozlišení 6000 × 4000 px. Stahujte a užívejte!", access: "paid", images: [4], daysAgo: 14 },
-      { title: "Preset „Severské ticho“", body: "Můj nejpoužívanější preset — studené stíny, teplá světla. Ke stažení pro úroveň Fotograf.", access: "paid", tier: 1, daysAgo: 22 },
-    ],
+    partner: "Mincovna",
+    color: "#8b5cf6",
+    website: "https://example.com/mincovna",
+    slug: "mincovna-prvni-platba",
+    title: "Stáhni aplikaci Mincovna a pošli první platbu",
+    category: "banks",
+    reward: 500,
+    summary: "Moderní mobilní banka v telefonu. Založení za 5 minut, odměna už po první platbě.",
+    description: "Mincovna je mobilní banka s virtuálními kartami, sdílenými účty a okamžitými převody.",
+    steps: ["Stáhni si aplikaci Mincovna přes náš odkaz.", "Projdi registrací a ověř totožnost.", "Pošli libovolnou platbu kartou nebo převodem."],
+    terms: "Pro nové uživatele aplikace. Jedna odměna na osobu.",
+    time: 8,
+    difficulty: "easy",
+    confirmDays: 14,
+    featured: true,
+    popularity: 1.2,
   },
   {
-    key: "martin",
-    owner: "Martin Dvořák",
-    email: "martin@firststep.cz",
-    name: "Matika s Martinem",
-    slug: "matikasmartinem",
-    category: "education",
-    headline: "Středoškolská matematika srozumitelně. Příprava k maturitě.",
-    accent: "#6366f1",
-    about: "Učím matematiku 15 let a věřím, že ji pochopí každý. Na YouTube jsou základy zdarma, tady najdete řešené příklady, pracovní listy a živé konzultace před maturitou.",
-    links: [{ label: "YouTube", url: "https://youtube.com" }],
-    popularity: 0.55,
-    ageMonths: 13,
-    tiers: [
-      { name: "Student", price: 9900, description: "Vše, co potřebuješ k maturitě.", benefits: ["Řešené maturitní příklady", "Pracovní listy PDF"] },
-      { name: "Maturant", price: 29900, description: "Osobní příprava ve skupině.", benefits: ["Vše z úrovně Student", "Živé konzultace 2× měsíčně", "Kontrola tvých řešení"] },
-    ],
-    posts: [
-      { title: "Kvadratické rovnice: 3 triky, které vás nikdo nenaučil", body: "Diskriminant není jediná cesta. Ukážu vám Vietovy vzorce, doplnění na čtverec a odhad kořenů z grafu.", access: "public", images: [1], daysAgo: 4, pinned: true },
-      { title: "Maturita 2026: řešení ukázkového testu", body: "Kompletní řešení všech 26 úloh s komentářem.", access: "paid", daysAgo: 9 },
-      { title: "Pracovní list: goniometrické funkce", body: "20 příkladů od lehkých po maturitní. Řešení na konci.", access: "paid", images: [2], daysAgo: 19 },
-    ],
-  },
-  {
-    key: "eliska",
-    email: "eliska@firststep.cz",
-    name: "Eliška Černá",
-    slug: "eliskacerna",
-    category: "writing",
-    headline: "Píšu fantasy sérii „Sedm věží“. Nová kapitola každý pátek.",
-    accent: "#7c5cff",
-    about: "Píšu fantasy pro dospělé, kteří vyrostli na Zaklínači a Pánovi prstenů. Sedm věží vychází na pokračování — každý pátek jedna kapitola. Členové čtou s předstihem a podílejí se na světě.",
-    links: [],
+    partner: "Kotva Banka",
+    color: "#0f766e",
+    website: "https://example.com/kotva",
+    slug: "kotva-studentsky-ucet",
+    title: "Studentský účet Kotva pro 18–26 let",
+    category: "banks",
+    reward: 700,
+    summary: "Účet pro studenty zdarma i s kartou. Odměna po založení a třech platbách.",
+    description: "Studentský účet bez poplatků s výběry zdarma ze všech bankomatů v ČR.",
+    steps: ["Založ účet online (potřebuješ občanku).", "Zaplať kartou alespoň 3×.", "Pošli nám snímek obrazovky z aplikace banky."],
+    terms: "Nabídka je určena pro osoby ve věku 18–26 let, které nemají účet u Kotva Banky.",
+    time: 15,
+    difficulty: "easy",
+    confirmDays: 30,
+    endsInDays: 9,
     popularity: 0.5,
-    ageMonths: 9,
-    tiers: [
-      { name: "Čtenář", price: 6900, description: "Čti kapitoly s týdenním předstihem.", benefits: ["Kapitoly o týden dřív", "E-kniha každého dílu"] },
-      { name: "Kronikář", price: 17900, description: "Podílej se na světě Sedmi věží.", benefits: ["Vše z úrovně Čtenář", "Mapy a encyklopedie světa", "Pojmenuj vedlejší postavu"] },
-    ],
-    posts: [
-      { title: "Kapitola 31: Pád Severní věže", body: "Kaira stála na hradbách a dívala se, jak se mlha valí z údolí. Věděla, že do rána bude všechno jinak…", access: "members", daysAgo: 2 },
-      { title: "Mapa Sedmi království (nová verze)", body: "Překreslená mapa se všemi lokacemi z druhého dílu.", access: "paid", tier: 1, images: [1], daysAgo: 15 },
-      { title: "Jak píšu: můj denní režim", body: "Dvě hodiny ráno, žádný telefon, hodně čaje. A občas vůbec nic.", access: "public", images: [2], daysAgo: 27 },
-    ],
   },
   {
-    key: "ondrej",
-    email: "ondrej@firststep.cz",
-    name: "Ondřej Procházka",
-    slug: "ondrejprochazka",
-    category: "music",
-    headline: "Ambientní elektronika a samply. Nové EP každé čtvrtletí.",
-    accent: "#14b8a6",
-    about: "Dělám ambientní a downtempo elektroniku. Členové dostávají nevydané tracky, stemy a sample packy, které můžou volně použít ve své hudbě.",
-    links: [{ label: "Bandcamp", url: "https://bandcamp.com" }],
-    popularity: 0.35,
-    ageMonths: 7,
-    tiers: [
-      { name: "Posluchač", price: 7900, description: "Nevydaná hudba a dema.", benefits: ["Nevydané tracky", "Dema a skici"] },
-      { name: "Producent", price: 21900, description: "Stemy a sample packy.", benefits: ["Vše z úrovně Posluchač", "Stemy všech tracků", "Měsíční sample pack"] },
-    ],
-    posts: [
-      { title: "Nové demo: „Mlha nad Vltavou“", body: "Ranní skica, nahraná na jeden zátah. Co říkáte?", access: "members", images: [1], daysAgo: 6 },
-      { title: "Sample pack #8: Zvuky lesa", body: "120 samplů nahraných v Krkonoších. Bez licenčních omezení.", access: "paid", tier: 1, daysAgo: 21 },
-      { title: "Moje studio za 15 000 Kč", body: "Nepotřebujete drahé vybavení. Tohle je celé moje studio.", access: "public", images: [2], daysAgo: 35 },
-    ],
-  },
-  {
-    key: "petra",
-    owner: "Petra Veselá",
-    email: "petra@firststep.cz",
-    name: "Jóga s Petrou",
-    slug: "jogaspetrou",
-    category: "fitness",
-    headline: "Jóga a mobilita pro lidi, kteří celý den sedí u počítače",
-    accent: "#e11d48",
-    about: "15 minut denně stačí. Moje lekce jsou krátké, bez akrobacie a zaměřené na záda, krk a boky. Členové mají přístup ke knihovně 150+ lekcí.",
-    links: [],
-    popularity: 0.4,
-    ageMonths: 6,
-    tiers: [{ name: "Praktikující", price: 14900, description: "Celá knihovna lekcí.", benefits: ["150+ video lekcí", "Týdenní plán cvičení", "Živá lekce 1× měsíčně"] }],
-    posts: [
-      { title: "10 minut pro bolavá záda", body: "Krátká sestava, kterou zvládnete i v kanceláři.", access: "public", images: [1], daysAgo: 3, pinned: true },
-      { title: "Plán na prosinec: 31 dní mobility", body: "Každý den jedna krátká lekce. Kdo se přidá?", access: "paid", daysAgo: 1 },
-    ],
-  },
-  {
-    key: "david",
-    email: "david@firststep.cz",
-    name: "David Král",
-    slug: "davidkral",
-    category: "tech",
-    headline: "Tutoriály o webovém vývoji a AI v češtině",
-    accent: "#111827",
-    about: "Programuju 12 let a učím webový vývoj česky a srozumitelně. Členové dostávají zdrojové kódy, kurzy a code review.",
-    links: [{ label: "GitHub", url: "https://github.com" }],
+    partner: "Investio",
+    color: "#16a34a",
+    website: "https://example.com/investio",
+    slug: "investio-prvni-investice",
+    title: "Investuj prvních 1 000 Kč do ETF v Investiu",
+    category: "invest",
+    reward: 400,
+    summary: "Začni pravidelně investovat. Odměna za první investici alespoň 1 000 Kč.",
+    description: "Investio umožňuje investovat do ETF a akcií od 100 Kč bez poplatků za nákup.",
+    steps: ["Zaregistruj se v Investiu přes náš odkaz.", "Ověř totožnost a vyplň investiční dotazník.", "Nakup ETF nebo akcie za alespoň 1 000 Kč."],
+    terms: "Investice musí být držena alespoň 30 dní. Investování je spojeno s rizikem.",
+    time: 20,
+    difficulty: "medium",
+    confirmDays: 40,
     popularity: 0.6,
-    ageMonths: 12,
-    tiers: [
-      { name: "Junior", price: 9900, description: "Zdrojové kódy a kurzy.", benefits: ["Zdrojové kódy všech videí", "Kurzy jen pro členy"] },
-      { name: "Senior", price: 34900, description: "Osobní růst s mentorem.", benefits: ["Vše z úrovně Junior", "Měsíční code review", "Soukromý Discord kanál"] },
+  },
+  {
+    partner: "Spořka+",
+    color: "#f59e0b",
+    website: "https://example.com/sporka",
+    slug: "sporka-sporici-ucet",
+    title: "Spořicí účet Spořka+ s úrokem 4 %",
+    category: "invest",
+    reward: 350,
+    summary: "Ulož si alespoň 5 000 Kč na spořicí účet a nech je tam 30 dní.",
+    description: "Spořicí účet s úrokem 4 % ročně až do 500 000 Kč, peníze máš kdykoliv k dispozici.",
+    steps: ["Otevři spořicí účet Spořka+.", "Vlož alespoň 5 000 Kč.", "Nech peníze na účtu alespoň 30 dní."],
+    terms: "Pro nové klienty. Výše úroku se může měnit.",
+    time: 10,
+    difficulty: "easy",
+    confirmDays: 45,
+    popularity: 0.5,
+  },
+  {
+    partner: "Zelený proud",
+    color: "#22c55e",
+    website: "https://example.com/zeleny-proud",
+    slug: "zeleny-proud-elektrina",
+    title: "Přejdi na zelenou elektřinu bez závazku",
+    category: "energy",
+    reward: 800,
+    summary: "Elektřina ze 100% obnovitelných zdrojů za férovou cenu. Přechod vyřídí za tebe.",
+    description: "Změnu dodavatele vyřídí Zelený proud kompletně za tebe včetně výpovědi u stávajícího dodavatele.",
+    steps: [
+      "Připrav si poslední vyúčtování elektřiny.",
+      "Vyplň online formulář a podepiš smlouvu.",
+      "Pošli nám snímek obrazovky s potvrzením objednávky.",
     ],
-    posts: [
-      { title: "Postav si vlastní aplikaci pro členství (Next.js + SQLite)", body: "Kompletní tutoriál krok za krokem: autentizace, platby, uzamčený obsah.", access: "public", images: [1], daysAgo: 5 },
-      { title: "Zdrojový kód: kurz TypeScriptu, lekce 1–12", body: "Repozitář se všemi příklady.", access: "paid", daysAgo: 12 },
-      { title: "Code review: vaše projekty z října", body: "Prošel jsem 14 projektů. Tady jsou nejčastější chyby.", access: "paid", tier: 1, images: [2], daysAgo: 20 },
-    ],
+    terms: "Odměna je vyplacena po zahájení dodávky. Smlouva bez závazku, bez sankce za výpověď.",
+    time: 15,
+    difficulty: "easy",
+    confirmDays: 60,
+    featured: true,
+    popularity: 0.8,
+  },
+  {
+    partner: "Plynomat",
+    color: "#f97316",
+    website: "https://example.com/plynomat",
+    slug: "plynomat-zmena-dodavatele",
+    title: "Srovnej ceny a změň dodavatele plynu",
+    category: "energy",
+    reward: 600,
+    summary: "Porovnání cen všech dodavatelů za 2 minuty. Odměna po podpisu nové smlouvy.",
+    description: "Plynomat porovná nabídky dodavatelů podle tvé spotřeby a přechod vyřídí za tebe.",
+    steps: ["Zadej svou roční spotřebu plynu.", "Vyber nejvýhodnějšího dodavatele.", "Podepiš smlouvu online."],
+    terms: "Odměna po zahájení dodávky novým dodavatelem.",
+    time: 15,
+    difficulty: "medium",
+    confirmDays: 75,
+    popularity: 0.4,
+  },
+  {
+    partner: "Volej.cz",
+    color: "#6366f1",
+    website: "https://example.com/volej",
+    slug: "volej-neomezeny-tarif",
+    title: "Přenes číslo k Volej.cz na neomezený tarif",
+    category: "telco",
+    reward: 400,
+    summary: "Neomezené volání, SMS a 30 GB dat za 399 Kč měsíčně. Přenos čísla zdarma.",
+    description: "Tarif bez závazku, přenos čísla během 2 pracovních dnů.",
+    steps: ["Požádej svého operátora o ČVOP.", "Objednej si tarif přes náš odkaz.", "Aktivuj novou SIM kartu."],
+    terms: "Odměna po aktivaci tarifu a zaplacení první faktury.",
+    time: 15,
+    difficulty: "easy",
+    confirmDays: 45,
+    popularity: 0.6,
+  },
+  {
+    partner: "Optika Net",
+    color: "#0284c7",
+    website: "https://example.com/optika",
+    slug: "optika-net-internet",
+    title: "Objednej optický internet 1 Gb/s",
+    category: "telco",
+    reward: 700,
+    summary: "Rychlý internet domů s instalací zdarma. Ověř dostupnost na své adrese.",
+    description: "Optický internet bez omezení dat. Instalace technikem do 14 dnů.",
+    steps: ["Ověř dostupnost na své adrese.", "Objednej tarif.", "Po instalaci pošli snímek potvrzení."],
+    terms: "Nabídka platí jen v pokrytých lokalitách. Odměna po instalaci.",
+    time: 10,
+    difficulty: "medium",
+    confirmDays: 45,
+    endsInDays: 12,
+    popularity: 0.3,
+  },
+  {
+    partner: "Jistota pojišťovna",
+    color: "#2563eb",
+    website: "https://example.com/jistota",
+    slug: "jistota-cestovni-pojisteni",
+    title: "Celoroční cestovní pojištění od Jistoty",
+    category: "insurance",
+    reward: 200,
+    summary: "Pojištění na všechny cesty v roce od 990 Kč. Sjednání online za 5 minut.",
+    description: "Léčebné výlohy bez limitu, pojištění zavazadel i odpovědnosti.",
+    steps: ["Spočítej cenu a sjednej pojištění online.", "Zaplať první platbu.", "Pošli snímek potvrzení."],
+    terms: "Odměna po zaplacení pojistného.",
+    time: 8,
+    difficulty: "easy",
+    confirmDays: 14,
+    popularity: 0.7,
+  },
+  {
+    partner: "AutoKlid",
+    color: "#dc2626",
+    website: "https://example.com/autoklid",
+    slug: "autoklid-povinne-ruceni",
+    title: "Sjednej si povinné ručení u AutoKlidu",
+    category: "insurance",
+    reward: 500,
+    summary: "Srovnání 20 pojišťoven na jednom místě. Odměna za sjednání povinného ručení.",
+    description: "AutoKlid porovná ceny a pomůže s výpovědí stávající smlouvy.",
+    steps: ["Zadej údaje o autě.", "Vyber nejlepší nabídku a sjednej ji.", "Zaplať pojistné."],
+    terms: "Odměna po zaplacení první splátky.",
+    time: 15,
+    difficulty: "medium",
+    confirmDays: 30,
+    popularity: 0.4,
+  },
+  {
+    partner: "Košík Express",
+    color: "#84cc16",
+    website: "https://example.com/kosik",
+    slug: "kosik-express-prvni-nakup",
+    title: "První nákup potravin nad 1 000 Kč",
+    category: "shopping",
+    reward: 250,
+    summary: "Nákup až ke dveřím za 90 minut. Odměna za první objednávku nad 1 000 Kč.",
+    description: "Čerstvé potraviny s doručením v den objednání ve 40 městech.",
+    steps: ["Zaregistruj se v Košík Express.", "Objednej nákup za alespoň 1 000 Kč.", "Převezmi objednávku."],
+    terms: "Pouze pro nové zákazníky. Platí první dokončená objednávka.",
+    time: 15,
+    difficulty: "easy",
+    confirmDays: 14,
+    popularity: 1,
+  },
+  {
+    partner: "Vracenka",
+    color: "#14b8a6",
+    website: "https://example.com/vracenka",
+    slug: "vracenka-cashback",
+    title: "Nakupuj s cashbackem přes Vracenku",
+    category: "shopping",
+    reward: 100,
+    summary: "Vracej si až 10 % z nákupů ve 2 000 e-shopech. Odměna za registraci a první nákup.",
+    description: "Cashbackový portál, který ti vrací část peněz z online nákupů.",
+    steps: ["Zaregistruj se na Vracence.", "Nakup cokoliv přes jejich odkaz.", "Počkej na potvrzení cashbacku."],
+    terms: "Odměna po potvrzení prvního cashbacku e-shopem.",
+    time: 5,
+    difficulty: "easy",
+    confirmDays: 30,
+    popularity: 0.9,
+  },
+  {
+    partner: "StreamBox",
+    color: "#a855f7",
+    website: "https://example.com/streambox",
+    slug: "streambox-premium",
+    title: "Vyzkoušej StreamBox Premium na měsíc",
+    category: "apps",
+    reward: 150,
+    summary: "Filmy a seriály bez reklam. Odměna za aktivaci předplatného — potvrdí se automaticky.",
+    description: "Tisíce filmů a seriálů, české dabingy a stahování offline.",
+    steps: ["Aktivuj si předplatné Premium přes náš odkaz.", "Zaplať první měsíc.", "Hotovo — potvrzení přijde automaticky."],
+    terms: "Odměna po zaplacení prvního měsíce. Předplatné lze kdykoliv zrušit.",
+    time: 5,
+    difficulty: "easy",
+    confirmDays: 7,
+    proof: false,
+    popularity: 1.1,
+  },
+  {
+    partner: "Jazykovka",
+    color: "#f43f5e",
+    website: "https://example.com/jazykovka",
+    slug: "jazykovka-7-dni",
+    title: "Dokonči 7denní výzvu v aplikaci Jazykovka",
+    category: "apps",
+    reward: 120,
+    summary: "Uč se anglicky 10 minut denně. Odměna za 7 dní v řadě.",
+    description: "Aplikace na výuku jazyků s krátkými lekcemi a rozpoznáváním řeči.",
+    steps: ["Stáhni si aplikaci Jazykovka.", "Splň lekci 7 dní v řadě.", "Pošli snímek obrazovky se sérií."],
+    terms: "Série musí být nepřerušená.",
+    time: 70,
+    difficulty: "hard",
+    confirmDays: 7,
+    popularity: 0.5,
+  },
+  {
+    partner: "Fitko Pass",
+    color: "#0891b2",
+    website: "https://example.com/fitko",
+    slug: "fitko-pass-mesicni",
+    title: "Kup si měsíční Fitko Pass",
+    category: "apps",
+    reward: 200,
+    summary: "Jedna permanentka do 300 fitek a bazénů. Odměna za první měsíc.",
+    description: "Fitko Pass funguje ve více než 300 sportovištích po celé ČR.",
+    steps: ["Objednej si měsíční Fitko Pass.", "Navštiv libovolné sportoviště.", "Pošli snímek potvrzení."],
+    terms: "Pro nové zákazníky.",
+    time: 10,
+    difficulty: "easy",
+    confirmDays: 21,
+    popularity: 0.4,
   },
 ];
+
+const partnerIds = new Map<string, string>();
+for (const o of OFFERS) {
+  if (partnerIds.has(o.partner)) continue;
+  const id = crypto.randomUUID();
+  partnerIds.set(o.partner, id);
+  await db.insert(s.partners).values({ id, name: o.partner, color: o.color, website: o.website, description: "" });
+}
+
+const offerRows = OFFERS.map((o, i) => ({
+  id: crypto.randomUUID(),
+  partnerId: partnerIds.get(o.partner)!,
+  slug: o.slug,
+  title: o.title,
+  category: o.category,
+  reward: kc(o.reward),
+  summary: o.summary,
+  description: o.description,
+  steps: o.steps,
+  terms: o.terms,
+  url: `${o.website}?subid={click_id}`,
+  timeMinutes: o.time,
+  difficulty: o.difficulty,
+  confirmDays: o.confirmDays,
+  requiresProof: o.proof ?? true,
+  isActive: true,
+  isFeatured: !!o.featured,
+  endsAt: o.endsInDays ? new Date(now + o.endsInDays * DAY) : null,
+  createdAt: ago(120 - i * 5),
+}));
+await insertMany(s.offers, offerRows);
+const offerBySlug = new Map(offerRows.map((o) => [o.slug, o]));
 
 /* ------------------------------------------------------------------ */
 /* Users                                                                */
 /* ------------------------------------------------------------------ */
-const FIRST = ["Jan", "Petr", "Lukáš", "Tereza", "Kateřina", "Michal", "Veronika", "Adam", "Barbora", "Filip", "Natálie", "Vojtěch", "Markéta", "Šimon", "Kristýna", "Daniel", "Zuzana", "Matěj", "Lenka", "Pavel", "Hana", "Jiří", "Simona", "Roman", "Ivana", "Radek", "Monika", "Štěpán", "Nikola", "Aneta"];
-const LAST = ["Novák", "Svoboda", "Dvořák", "Černý", "Procházka", "Kučera", "Veselý", "Horák", "Němec", "Pokorný", "Marek", "Pospíšil", "Hájek", "Jelínek", "Král", "Růžička", "Beneš", "Fiala", "Sedláček", "Doležal"];
-const feminine = new Set(["Tereza", "Kateřina", "Veronika", "Barbora", "Natálie", "Markéta", "Kristýna", "Zuzana", "Lenka", "Hana", "Simona", "Ivana", "Monika", "Nikola", "Aneta"]);
-function surname(first: string, last: string) {
-  if (!feminine.has(first)) return last;
-  if (last.endsWith("ý")) return last.slice(0, -1) + "á";
-  if (last.endsWith("a")) return last.slice(0, -1) + "ová";
-  if (last === "Němec") return "Němcová";
-  if (last === "Marek") return "Marková";
-  if (last.endsWith("ek")) return last.slice(0, -2) + "ková";
-  return last + "ová";
-}
+const FIRST = ["Jan", "Petr", "Lukáš", "Tereza", "Kateřina", "Michal", "Veronika", "Adam", "Barbora", "Filip", "Natálie", "Vojtěch", "Markéta", "Šimon", "Kristýna", "Daniel", "Zuzana", "Matěj", "Lenka", "Pavel", "Hana", "Jiří", "Simona", "Roman", "Ivana"];
+const LAST = ["Novák", "Svoboda", "Dvořák", "Černý", "Procházka", "Kučera", "Veselý", "Horák", "Pokorný", "Pospíšil", "Hájek", "Jelínek", "Král", "Růžička", "Beneš", "Fiala", "Sedláček", "Doležal"];
+const feminine = new Set(["Tereza", "Kateřina", "Veronika", "Barbora", "Natálie", "Markéta", "Kristýna", "Zuzana", "Lenka", "Hana", "Simona", "Ivana"]);
+const surname = (first: string, last: string) =>
+  !feminine.has(first)
+    ? last
+    : last.endsWith("ý")
+      ? last.slice(0, -1) + "á"
+      : last.endsWith("ek")
+        ? last.slice(0, -2) + "ková"
+        : last.endsWith("a")
+          ? last.slice(0, -1) + "ová"
+          : last + "ová";
 
-const userRows: (typeof s.users.$inferInsert)[] = [];
-const fanId = crypto.randomUUID();
-userRows.push({
-  id: fanId,
-  email: "fan@firststep.cz",
-  name: "Jan Fanoušek",
+type U = typeof s.users.$inferInsert & { id: string };
+const userRows: U[] = [];
+const admin: U = { id: crypto.randomUUID(), email: "admin@firststep.cz", name: "Admin FirstStep", role: "admin", passwordHash, referralCode: refCode(), createdAt: ago(200) };
+const demo: U = {
+  id: crypto.randomUUID(),
+  email: "demo@firststep.cz",
+  name: "Jana Nováková",
   passwordHash,
-  bio: "Miluju komiksy, podcasty a dobré jídlo.",
-  createdAt: new Date(now - 300 * DAY),
-});
+  referralCode: "JANA2026",
+  payoutAccount: "19-2000145399/0800",
+  payoutName: "Jana Nováková",
+  dailyStreak: 3,
+  lastDailyDate: new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date(now - DAY)),
+  createdAt: ago(75),
+};
+usedCodes.add("JANA2026");
+userRows.push(admin, demo);
 
-const creatorUserIds = new Map<string, string>();
-for (const c of CREATORS) {
-  const id = crypto.randomUUID();
-  creatorUserIds.set(c.key, id);
-  userRows.push({
-    id,
-    email: c.email,
-    name: c.owner ?? c.name,
-    passwordHash,
-    avatarUrl: `/seed/${c.key}-avatar.svg`,
-    createdAt: new Date(now - (c.ageMonths * 30 + 10) * DAY),
-  });
-}
-
-const fanIds: string[] = [];
-const usedEmails = new Set(userRows.map((u) => u.email));
-for (let i = 0; i < 160; i++) {
+const others: U[] = [];
+const emails = new Set<string>();
+for (let i = 0; i < 140; i++) {
   const first = pick(FIRST);
   const last = surname(first, pick(LAST));
-  let email = `${first}.${last}`
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+  let base = `${first}.${last}`.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   let n = 1;
-  while (usedEmails.has(`${email}${n > 1 ? n : ""}@example.cz`)) n++;
-  email = `${email}${n > 1 ? n : ""}@example.cz`;
-  usedEmails.add(email);
-  const id = crypto.randomUUID();
-  fanIds.push(id);
-  userRows.push({ id, email, name: `${first} ${last}`, passwordHash, createdAt: new Date(now - (30 + rand() * 400) * DAY) });
-}
-await insertMany(s.users, userRows);
-
-/* ------------------------------------------------------------------ */
-/* Creators, tiers, posts                                               */
-/* ------------------------------------------------------------------ */
-const creatorIds = new Map<string, string>();
-const tierIds = new Map<string, { id: string; price: number }[]>();
-const postIds: { id: string; creatorKey: string; access: string; daysAgo: number }[] = [];
-
-for (const c of CREATORS) {
-  const creatorId = crypto.randomUUID();
-  creatorIds.set(c.key, creatorId);
-  const createdAt = new Date(now - c.ageMonths * 30 * DAY);
-  await db.insert(s.creators).values({
-    id: creatorId,
-    userId: creatorUserIds.get(c.key)!,
-    slug: c.slug,
-    name: c.name,
-    headline: c.headline,
-    about: c.about,
-    category: c.category,
-    accentColor: c.accent,
-    avatarUrl: `/seed/${c.key}-avatar.svg`,
-    coverUrl: `/seed/${c.key}-cover.svg`,
-    links: c.links,
-    createdAt,
-  });
-  const tiers = c.tiers.map((t, i) => ({
+  while (emails.has(`${base}${n > 1 ? n : ""}`)) n++;
+  base = `${base}${n > 1 ? n : ""}`;
+  emails.add(base);
+  const u: U = {
     id: crypto.randomUUID(),
-    creatorId,
-    name: t.name,
-    price: t.price,
-    description: t.description,
-    benefits: t.benefits,
-    maxMembers: t.maxMembers ?? null,
-    position: i,
-    createdAt,
-  }));
-  await db.insert(s.tiers).values(tiers);
-  tierIds.set(
-    c.key,
-    tiers.map((t) => ({ id: t.id, price: t.price })),
-  );
-
-  const posts = c.posts.map((p) => {
-    const id = crypto.randomUUID();
-    postIds.push({ id, creatorKey: c.key, access: p.access, daysAgo: p.daysAgo });
-    const images = (p.images ?? []).map((n) => `/seed/${c.key}-post-${n}.svg`);
-    const at = new Date(now - p.daysAgo * DAY - rand() * 6 * 3600_000);
-    return {
-      id,
-      creatorId,
-      title: p.title,
-      body: p.body,
-      access: p.access,
-      minTierId: p.access === "paid" && p.tier != null ? tiers[p.tier]!.id : null,
-      images,
-      type: images.length ? ("image" as const) : ("text" as const),
-      isPinned: !!p.pinned,
-      publishedAt: at,
-      createdAt: at,
-      updatedAt: at,
-    };
-  });
-  await db.insert(s.posts).values(posts);
+    email: `${base}@example.cz`,
+    name: `${first} ${last}`,
+    passwordHash,
+    referralCode: refCode(),
+    createdAt: ago(5 + Math.pow(rand(), 1.4) * 170),
+  };
+  // ~30 % joined through a friend's invite
+  if (others.length > 5 && rand() < 0.3) u.referredById = pick(others).id;
+  others.push(u);
 }
+// two of the demo user's friends
+others[0]!.referredById = demo.id;
+others[0]!.createdAt = ago(40);
+others[1]!.referredById = demo.id;
+others[1]!.createdAt = ago(6);
+userRows.push(...others);
 
 /* ------------------------------------------------------------------ */
-/* Memberships & payments                                               */
+/* Claims, transactions, payouts                                        */
 /* ------------------------------------------------------------------ */
-const membershipRows: (typeof s.memberships.$inferInsert)[] = [];
-const paymentRows: (typeof s.payments.$inferInsert)[] = [];
-const membersByCreator = new Map<string, string[]>();
+const claimRows: (typeof s.claims.$inferInsert)[] = [];
+const txRows: (typeof s.transactions.$inferInsert)[] = [];
+const payoutRows: (typeof s.payouts.$inferInsert)[] = [];
+const notifRows: (typeof s.notifications.$inferInsert)[] = [];
+const firstApproved = new Map<string, Date>();
 
-function addMembership(userId: string, creatorKey: string, tierIndex: number | null, joinedAt: Date, cancel = false) {
-  const creatorId = creatorIds.get(creatorKey)!;
-  const tier = tierIndex == null ? null : tierIds.get(creatorKey)![tierIndex]!;
+function addClaim(
+  user: U,
+  slug: string,
+  status: ClaimStatus,
+  startedDaysAgo: number,
+  opts: { adminNote?: string; note?: string; proof?: boolean } = {},
+) {
+  const offer = offerBySlug.get(slug)!;
   const id = crypto.randomUUID();
-  let periodEnd: Date | null = null;
-  if (tier) {
-    let at = new Date(joinedAt);
-    while (at.getTime() <= now) {
-      paymentRows.push({
-        userId,
-        creatorId,
-        membershipId: id,
-        tierId: tier.id,
-        amount: tier.price,
-        fee: Math.round((tier.price * FEE) / 100),
-        provider: "demo",
-        createdAt: at,
-      });
-      at = addMonths(at, 1);
-    }
-    periodEnd = at;
-  }
-  membershipRows.push({
+  const startedAt = ago(startedDaysAgo);
+  const submittedAt = status === "started" ? null : new Date(startedAt.getTime() + (0.2 + rand()) * DAY);
+  const decidedAt =
+    status === "approved" || status === "rejected"
+      ? new Date(Math.min(now - 3600_000, submittedAt!.getTime() + (1 + rand() * offer.confirmDays * 0.6) * DAY))
+      : null;
+  claimRows.push({
     id,
-    userId,
-    creatorId,
-    tierId: tier?.id ?? null,
-    status: "active",
-    cancelAtPeriodEnd: cancel,
-    currentPeriodEnd: periodEnd,
-    provider: tier ? "demo" : null,
-    createdAt: joinedAt,
-    updatedAt: joinedAt,
+    userId: user.id,
+    offerId: offer.id,
+    status,
+    clickId: clickId(),
+    reward: offer.reward,
+    proofUrl: status !== "started" && offer.requiresProof && opts.proof !== false ? pick(proofUrls) : null,
+    note: opts.note ?? null,
+    adminNote: opts.adminNote ?? (status === "rejected" ? "Partner registraci nepotvrdil." : null),
+    startedAt,
+    submittedAt,
+    decidedAt,
   });
-  membersByCreator.set(creatorKey, [...(membersByCreator.get(creatorKey) ?? []), userId]);
-}
-
-// the demo fan
-addMembership(fanId, "anna", 1, new Date(now - 140 * DAY));
-addMembership(fanId, "tomas", null, new Date(now - 90 * DAY));
-addMembership(fanId, "lucie", 0, new Date(now - 60 * DAY));
-addMembership(fanId, "jakub", 1, new Date(now - 45 * DAY));
-
-for (const c of CREATORS) {
-  const target = Math.round(fanIds.length * c.popularity * 0.75);
-  const shuffled = [...fanIds].sort(() => rand() - 0.5).slice(0, target);
-  const tiers = tierIds.get(c.key)!;
-  shuffled.forEach((userId) => {
-    // growth curve: more members joined recently
-    const age = Math.pow(rand(), 1.6) * c.ageMonths * 30;
-    const joinedAt = new Date(now - age * DAY - rand() * DAY);
-    const roll = rand();
-    let tierIndex: number | null;
-    if (roll < 0.22) tierIndex = null;
-    else if (tiers.length === 1) tierIndex = 0;
-    else if (roll < 0.62) tierIndex = 0;
-    else if (roll < 0.92 || tiers.length === 2) tierIndex = Math.min(1, tiers.length - 1);
-    else tierIndex = tiers.length - 1;
-    // respect tier limits
-    const limited = CREATORS.find((x) => x.key === c.key)!.tiers[tierIndex ?? 0]?.maxMembers;
-    if (tierIndex != null && limited) {
-      const taken = membershipRows.filter((m) => m.tierId === tiers[tierIndex!]!.id).length;
-      if (taken >= limited) tierIndex = 0;
-    }
-    addMembership(userId, c.key, tierIndex, joinedAt, tierIndex != null && rand() < 0.06);
-  });
-}
-await insertMany(s.memberships, membershipRows);
-await insertMany(s.payments, paymentRows, 300);
-
-/* ------------------------------------------------------------------ */
-/* Likes, comments, messages, notifications                            */
-/* ------------------------------------------------------------------ */
-const COMMENTS = [
-  "Tohle je úžasné, díky! 🙌",
-  "Přesně tohle jsem potřeboval(a) slyšet.",
-  "Nemůžu se dočkat dalšího dílu!",
-  "Wow, ta práce se světlem je neskutečná.",
-  "Díky za inspiraci, hned to zkusím.",
-  "Jsem rád(a), že tě můžu podporovat ❤️",
-  "Super, sdílím s kamarády.",
-  "Tohle mi zlepšilo den.",
-  "Můžeš prosím ukázat víc ze zákulisí?",
-  "Konečně! Čekal(a) jsem na to celý týden.",
-];
-const likeRows: (typeof s.postLikes.$inferInsert)[] = [];
-const commentRows: (typeof s.comments.$inferInsert)[] = [];
-for (const p of postIds) {
-  const members = membersByCreator.get(p.creatorKey) ?? [];
-  const likers = [...members].sort(() => rand() - 0.5).slice(0, Math.floor(members.length * (0.15 + rand() * 0.45)));
-  for (const u of likers) likeRows.push({ postId: p.id, userId: u, createdAt: new Date(now - p.daysAgo * DAY + rand() * DAY) });
-  const commenters = [...members].sort(() => rand() - 0.5).slice(0, Math.floor(rand() * 5));
-  for (const u of commenters) {
-    commentRows.push({
-      postId: p.id,
-      userId: u,
-      body: pick(COMMENTS),
-      createdAt: new Date(now - p.daysAgo * DAY + rand() * DAY * Math.min(p.daysAgo, 2)),
+  if (status === "approved") {
+    txRows.push({
+      userId: user.id,
+      type: "reward",
+      amount: offer.reward,
+      description: `${OFFERS.find((o) => o.slug === slug)!.partner}: ${offer.title}`,
+      claimId: id,
+      createdAt: decidedAt!,
     });
+    const prev = firstApproved.get(user.id);
+    if (!prev || decidedAt! < prev) firstApproved.set(user.id, decidedAt!);
   }
 }
-await insertMany(s.postLikes, likeRows, 300);
-await insertMany(s.comments, commentRows);
 
-const annaUser = creatorUserIds.get("anna")!;
-await db.insert(s.messages).values([
-  { senderId: fanId, recipientId: annaUser, body: "Ahoj Anno! Strašně se mi líbí poslední kapitola. Budou někdy i fyzické knížky?", createdAt: new Date(now - 3 * DAY), readAt: new Date(now - 3 * DAY + 3600_000) },
-  { senderId: annaUser, recipientId: fanId, body: "Ahoj Honzo, moc děkuju! 😊 Ano, na jaře chystám crowdfunding na první svazek. Členové se o něm dozví jako první.", createdAt: new Date(now - 3 * DAY + 4000_000), readAt: new Date(now - 2 * DAY) },
-  { senderId: fanId, recipientId: annaUser, body: "Paráda, už se těším! Kdyby bylo potřeba pomoct se šířením, dej vědět.", createdAt: new Date(now - 2 * DAY) },
-]);
-
-const sampleFans = (membersByCreator.get("anna") ?? []).filter((id) => id !== fanId).slice(0, 6);
-await db.insert(s.notifications).values([
-  ...sampleFans.slice(0, 4).map((actorId, i) => ({
-    userId: annaUser,
-    actorId,
-    type: "new_member" as const,
-    title: "Nový člen v úrovni Skicář",
-    body: "199 Kč měsíčně",
-    href: "/studio/members",
-    createdAt: new Date(now - (i + 1) * 5 * 3600_000),
-  })),
-  {
-    userId: annaUser,
-    actorId: sampleFans[4] ?? null,
-    type: "new_comment" as const,
-    title: "Nový komentář u „Kapitola 12, strana 4 — Ztracené klíče“",
-    body: "Nemůžu se dočkat dalšího dílu!",
-    href: "/studio",
-    createdAt: new Date(now - 26 * 3600_000),
-  },
-  {
-    userId: annaUser,
-    actorId: fanId,
-    type: "new_message" as const,
-    title: "Nová zpráva od Jan Fanoušek",
-    body: "Paráda, už se těším!",
-    href: `/messages/${fanId}`,
-    createdAt: new Date(now - 2 * DAY),
-  },
-  {
-    userId: fanId,
-    actorId: annaUser,
-    type: "new_post" as const,
-    title: "Anna Kovářová přidal(a) nový příspěvek",
-    body: "Kapitola 12, strana 4 — Ztracené klíče",
-    href: "/annakovarova",
-    createdAt: new Date(now - 2 * DAY),
-  },
-]);
-
-console.log(
-  `✓ Seed hotový: ${userRows.length} uživatelů, ${CREATORS.length} tvůrců, ${postIds.length} příspěvků, ${membershipRows.length} členství, ${paymentRows.length} plateb, ${likeRows.length} lajků, ${commentRows.length} komentářů`,
+// demo user — a realistic mix of states
+addClaim(demo, "mincovna-prvni-platba", "approved", 60);
+addClaim(demo, "kosik-express-prvni-nakup", "approved", 45);
+addClaim(demo, "streambox-premium", "approved", 30, { proof: false });
+addClaim(demo, "jistota-cestovni-pojisteni", "approved", 20);
+addClaim(demo, "horizont-banka-ucet", "submitted", 12, { note: "Účet založen 3. 11., 5 plateb kartou hotovo." });
+addClaim(demo, "zeleny-proud-elektrina", "started", 1);
+addClaim(demo, "jazykovka-7-dni", "rejected", 25, {
+  adminNote: "Na snímku je série jen 5 dní, podmínkou je 7 dní v řadě. Zkus to prosím znovu.",
+});
+txRows.push(
+  { userId: demo.id, type: "daily", amount: 100, description: "Denní bonus — 1. den v řadě", createdAt: ago(3) },
+  { userId: demo.id, type: "daily", amount: 100, description: "Denní bonus — 2. den v řadě", createdAt: ago(2) },
+  { userId: demo.id, type: "daily", amount: 200, description: "Denní bonus — 3. den v řadě", createdAt: ago(1) },
 );
-console.log("  Demo účty (heslo: heslo1234): fan@firststep.cz · anna@firststep.cz");
+const demoPayoutId = crypto.randomUUID();
+payoutRows.push({
+  id: demoPayoutId,
+  userId: demo.id,
+  amount: kc(500),
+  account: demo.payoutAccount!,
+  accountName: demo.name,
+  status: "paid",
+  createdAt: ago(28),
+  processedAt: ago(27),
+});
+txRows.push({ userId: demo.id, type: "payout", amount: -kc(500), description: `Výběr na účet ${demo.payoutAccount}`, payoutId: demoPayoutId, createdAt: ago(28) });
+
+// friend 0 completed a claim → both got the referral bonus
+addClaim(others[0]!, "mincovna-prvni-platba", "approved", 35);
+addClaim(others[1]!, "kosik-express-prvni-nakup", "started", 4);
+
+// everyone else
+for (const u of others.slice(2)) {
+  const ageDays = (now - u.createdAt!.getTime()) / DAY;
+  for (const o of OFFERS) {
+    if (rand() > 0.16 * o.popularity) continue;
+    const started = Math.max(0.5, rand() * ageDays);
+    const r = rand();
+    const window = o.confirmDays * 0.8;
+    let status: ClaimStatus;
+    if (started < 2) status = r < 0.6 ? "started" : "submitted";
+    else if (started < window) status = r < 0.25 ? "started" : r < 0.7 ? "submitted" : r < 0.93 ? "approved" : "rejected";
+    else status = r < 0.1 ? "started" : r < 0.18 ? "submitted" : r < 0.9 ? "approved" : "rejected";
+    addClaim(u, o.slug, status, started);
+  }
+}
+
+// referral bonuses for invited users with an approved claim
+const byId = new Map(userRows.map((u) => [u.id, u]));
+for (const u of others) {
+  const at = firstApproved.get(u.id);
+  if (!u.referredById || !at) continue;
+  u.referralBonusPaid = true;
+  const inviter = byId.get(u.referredById)!;
+  txRows.push(
+    { userId: u.id, type: "referral", amount: REFERRAL_BONUS, description: "Bonus za registraci přes pozvánku", createdAt: at },
+    { userId: inviter.id, type: "referral", amount: REFERRAL_BONUS, description: `Bonus za pozvání: ${u.name}`, createdAt: at },
+  );
+}
+
+// payouts: some users withdrew, a few are waiting for the admin
+const balance = new Map<string, number>();
+for (const t of txRows) balance.set(t.userId, (balance.get(t.userId) ?? 0) + t.amount);
+let requested = 0;
+for (const u of others.slice(2)) {
+  const b = balance.get(u.id) ?? 0;
+  if (b < kc(300) || rand() < 0.35) continue;
+  const amount = Math.floor((b * (0.6 + rand() * 0.4)) / 10000) * 10000;
+  if (amount < kc(200)) continue;
+  const pending = requested < 7 && rand() < 0.35;
+  if (pending) requested++;
+  const id = crypto.randomUUID();
+  const createdAt = pending ? ago(rand() * 2) : ago(3 + rand() * 40);
+  const account = `${Math.floor(1e8 + rand() * 8e8)}/${pick(["0800", "0100", "0300", "2010", "0600", "5500", "3030"])}`;
+  payoutRows.push({
+    id,
+    userId: u.id,
+    amount,
+    account,
+    accountName: u.name,
+    status: pending ? "requested" : "paid",
+    createdAt,
+    processedAt: pending ? null : new Date(createdAt.getTime() + DAY),
+  });
+  txRows.push({ userId: u.id, type: "payout", amount: -amount, description: `Výběr na účet ${account}`, payoutId: id, createdAt });
+}
+
+// demo user notifications
+notifRows.push(
+  {
+    userId: demo.id,
+    type: "claim_approved",
+    title: "Odměna 200 Kč je ve tvé peněžence 🎉",
+    body: "Výzva „Celoroční cestovní pojištění od Jistoty“ byla ověřena.",
+    href: "/penezenka",
+    createdAt: ago(5),
+  },
+  {
+    userId: demo.id,
+    type: "referral_bonus",
+    title: `${others[0]!.name} splnil(a) první výzvu — máš ${REFERRAL_BONUS / 100} Kč`,
+    body: "Odměna za pozvání je v peněžence.",
+    href: "/pozvi-pratele",
+    createdAt: ago(10),
+    isRead: true,
+  },
+  {
+    userId: demo.id,
+    type: "claim_rejected",
+    title: "Výzvu „Dokonči 7denní výzvu v aplikaci Jazykovka“ se nepodařilo ověřit",
+    body: "Na snímku je série jen 5 dní, podmínkou je 7 dní v řadě.",
+    href: "/nabidky/jazykovka-7-dni",
+    createdAt: ago(8),
+    isRead: true,
+  },
+  {
+    userId: demo.id,
+    type: "payout_paid",
+    title: "Poslali jsme ti 500 Kč 💸",
+    body: `Peníze dorazí na účet ${demo.payoutAccount} obvykle do 1–2 pracovních dnů.`,
+    href: "/penezenka",
+    createdAt: ago(27),
+    isRead: true,
+  },
+);
+
+await insertMany(s.users, userRows);
+await insertMany(s.claims, claimRows);
+await insertMany(s.transactions, txRows, 300);
+await insertMany(s.payouts, payoutRows);
+await insertMany(s.notifications, notifRows);
+
+const submitted = claimRows.filter((c) => c.status === "submitted").length;
+console.log(
+  `✓ Seed hotový: ${userRows.length} uživatelů, ${partnerIds.size} partnerů, ${offerRows.length} nabídek, ${claimRows.length} výzev (${submitted} ke schválení), ${payoutRows.length} výběrů (${requested} ke zpracování), ${txRows.length} pohybů v peněženkách`,
+);
+console.log("  Demo účty (heslo: heslo1234): demo@firststep.cz · admin@firststep.cz");
 client.close();

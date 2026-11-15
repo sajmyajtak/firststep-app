@@ -1,12 +1,5 @@
 import { relations } from "drizzle-orm";
-import {
-  index,
-  integer,
-  primaryKey,
-  sqliteTable,
-  text,
-  uniqueIndex,
-} from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 const id = () =>
   text("id")
@@ -22,15 +15,29 @@ const createdAt = () =>
 /* Users & sessions                                                    */
 /* ------------------------------------------------------------------ */
 
-export const users = sqliteTable("users", {
-  id: id(),
-  email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
-  name: text("name").notNull(),
-  avatarUrl: text("avatar_url"),
-  bio: text("bio"),
-  createdAt: createdAt(),
-});
+export type UserRole = "user" | "admin";
+
+export const users = sqliteTable(
+  "users",
+  {
+    id: id(),
+    email: text("email").notNull().unique(),
+    passwordHash: text("password_hash").notNull(),
+    name: text("name").notNull(),
+    avatarUrl: text("avatar_url"),
+    role: text("role").$type<UserRole>().notNull().default("user"),
+    referralCode: text("referral_code").notNull().unique(),
+    referredById: text("referred_by_id"),
+    referralBonusPaid: integer("referral_bonus_paid", { mode: "boolean" }).notNull().default(false),
+    // payout bank account (Czech account number or IBAN)
+    payoutAccount: text("payout_account"),
+    payoutName: text("payout_name"),
+    dailyStreak: integer("daily_streak").notNull().default(0),
+    lastDailyDate: text("last_daily_date"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("users_referred_by_idx").on(t.referredById)],
+);
 
 export const sessions = sqliteTable(
   "sessions",
@@ -47,188 +54,144 @@ export const sessions = sqliteTable(
 );
 
 /* ------------------------------------------------------------------ */
-/* Creators & tiers                                                    */
+/* Partners & offers                                                    */
 /* ------------------------------------------------------------------ */
 
-export type CreatorLinks = { label: string; url: string }[];
-
-export const creators = sqliteTable("creators", {
+export const partners = sqliteTable("partners", {
   id: id(),
-  userId: text("user_id")
-    .notNull()
-    .unique()
-    .references(() => users.id, { onDelete: "cascade" }),
-  slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
-  headline: text("headline").notNull(),
-  about: text("about").notNull().default(""),
-  category: text("category").notNull(),
-  avatarUrl: text("avatar_url"),
-  coverUrl: text("cover_url"),
-  accentColor: text("accent_color").notNull().default("#7c5cff"),
-  links: text("links", { mode: "json" }).$type<CreatorLinks>().notNull().default([]),
-  isPublished: integer("is_published", { mode: "boolean" }).notNull().default(true),
+  color: text("color").notNull().default("#10b981"),
+  logoUrl: text("logo_url"),
+  website: text("website"),
+  description: text("description").notNull().default(""),
   createdAt: createdAt(),
 });
 
-export const tiers = sqliteTable(
-  "tiers",
+export type OfferDifficulty = "easy" | "medium" | "hard";
+
+export const offers = sqliteTable(
+  "offers",
   {
     id: id(),
-    creatorId: text("creator_id")
+    partnerId: text("partner_id")
       .notNull()
-      .references(() => creators.id, { onDelete: "cascade" }),
-    name: text("name").notNull(),
-    // amount in minor units (haléře), 14900 = 149 Kč
-    price: integer("price").notNull(),
-    description: text("description").notNull().default(""),
-    benefits: text("benefits", { mode: "json" }).$type<string[]>().notNull().default([]),
-    imageUrl: text("image_url"),
-    maxMembers: integer("max_members"),
-    position: integer("position").notNull().default(0),
-    isArchived: integer("is_archived", { mode: "boolean" }).notNull().default(false),
-    createdAt: createdAt(),
-  },
-  (t) => [index("tiers_creator_idx").on(t.creatorId)],
-);
-
-/* ------------------------------------------------------------------ */
-/* Memberships & payments                                              */
-/* ------------------------------------------------------------------ */
-
-export type MembershipStatus = "active" | "canceled" | "past_due";
-
-export const memberships = sqliteTable(
-  "memberships",
-  {
-    id: id(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    creatorId: text("creator_id")
-      .notNull()
-      .references(() => creators.id, { onDelete: "cascade" }),
-    // null = free membership (follower)
-    tierId: text("tier_id").references(() => tiers.id, { onDelete: "set null" }),
-    status: text("status").$type<MembershipStatus>().notNull().default("active"),
-    cancelAtPeriodEnd: integer("cancel_at_period_end", { mode: "boolean" })
-      .notNull()
-      .default(false),
-    currentPeriodEnd: integer("current_period_end", { mode: "timestamp_ms" }),
-    provider: text("provider").$type<"demo" | "stripe">(),
-    stripeSubscriptionId: text("stripe_subscription_id"),
-    createdAt: createdAt(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-      .notNull()
-      .$defaultFn(() => new Date()),
-  },
-  (t) => [
-    uniqueIndex("memberships_user_creator_uq").on(t.userId, t.creatorId),
-    index("memberships_creator_idx").on(t.creatorId),
-    index("memberships_stripe_idx").on(t.stripeSubscriptionId),
-  ],
-);
-
-export const payments = sqliteTable(
-  "payments",
-  {
-    id: id(),
-    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
-    creatorId: text("creator_id")
-      .notNull()
-      .references(() => creators.id, { onDelete: "cascade" }),
-    membershipId: text("membership_id").references(() => memberships.id, {
-      onDelete: "set null",
-    }),
-    tierId: text("tier_id").references(() => tiers.id, { onDelete: "set null" }),
-    amount: integer("amount").notNull(),
-    fee: integer("fee").notNull().default(0),
-    status: text("status").$type<"succeeded" | "refunded">().notNull().default("succeeded"),
-    provider: text("provider").$type<"demo" | "stripe">().notNull().default("demo"),
-    externalId: text("external_id"),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    index("payments_creator_idx").on(t.creatorId, t.createdAt),
-    uniqueIndex("payments_external_uq").on(t.externalId),
-  ],
-);
-
-/* ------------------------------------------------------------------ */
-/* Posts & engagement                                                  */
-/* ------------------------------------------------------------------ */
-
-export type PostAccess = "public" | "members" | "paid";
-export type PostType = "text" | "image" | "video";
-
-export const posts = sqliteTable(
-  "posts",
-  {
-    id: id(),
-    creatorId: text("creator_id")
-      .notNull()
-      .references(() => creators.id, { onDelete: "cascade" }),
+      .references(() => partners.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull().unique(),
     title: text("title").notNull(),
-    body: text("body").notNull().default(""),
-    type: text("type").$type<PostType>().notNull().default("text"),
-    images: text("images", { mode: "json" }).$type<string[]>().notNull().default([]),
-    videoUrl: text("video_url"),
-    access: text("access").$type<PostAccess>().notNull().default("public"),
-    // for access = "paid": lowest tier that unlocks the post (null = any paid tier)
-    minTierId: text("min_tier_id").references(() => tiers.id, { onDelete: "set null" }),
-    isPinned: integer("is_pinned", { mode: "boolean" }).notNull().default(false),
-    publishedAt: integer("published_at", { mode: "timestamp_ms" })
-      .notNull()
-      .$defaultFn(() => new Date()),
-    createdAt: createdAt(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-      .notNull()
-      .$defaultFn(() => new Date()),
-  },
-  (t) => [index("posts_creator_idx").on(t.creatorId, t.publishedAt)],
-);
-
-export const postLikes = sqliteTable(
-  "post_likes",
-  {
-    postId: text("post_id")
-      .notNull()
-      .references(() => posts.id, { onDelete: "cascade" }),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    category: text("category").notNull(),
+    // reward for the user in minor units (haléře): 150000 = 1 500 Kč
+    reward: integer("reward").notNull(),
+    summary: text("summary").notNull(),
+    description: text("description").notNull().default(""),
+    steps: text("steps", { mode: "json" }).$type<string[]>().notNull().default([]),
+    terms: text("terms").notNull().default(""),
+    // partner / affiliate URL; "{click_id}" is replaced with the claim's tracking id
+    url: text("url").notNull(),
+    timeMinutes: integer("time_minutes").notNull().default(10),
+    difficulty: text("difficulty").$type<OfferDifficulty>().notNull().default("easy"),
+    // typical number of days until the partner confirms completion
+    confirmDays: integer("confirm_days").notNull().default(30),
+    requiresProof: integer("requires_proof", { mode: "boolean" }).notNull().default(true),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    isFeatured: integer("is_featured", { mode: "boolean" }).notNull().default(false),
+    endsAt: integer("ends_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.postId, t.userId] })],
-);
-
-export const comments = sqliteTable(
-  "comments",
-  {
-    id: id(),
-    postId: text("post_id")
-      .notNull()
-      .references(() => posts.id, { onDelete: "cascade" }),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    body: text("body").notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [index("comments_post_idx").on(t.postId, t.createdAt)],
+  (t) => [index("offers_category_idx").on(t.category)],
 );
 
 /* ------------------------------------------------------------------ */
-/* Notifications & messages                                            */
+/* Claims (a user's attempt at an offer)                                */
+/* ------------------------------------------------------------------ */
+
+export type ClaimStatus = "started" | "submitted" | "approved" | "rejected";
+
+export const claims = sqliteTable(
+  "claims",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    offerId: text("offer_id")
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    status: text("status").$type<ClaimStatus>().notNull().default("started"),
+    // tracking id passed to the partner and returned in postbacks
+    clickId: text("click_id").notNull().unique(),
+    // reward snapshot at the time the claim was started
+    reward: integer("reward").notNull(),
+    proofUrl: text("proof_url"),
+    note: text("note"),
+    adminNote: text("admin_note"),
+    startedAt: createdAt(),
+    submittedAt: integer("submitted_at", { mode: "timestamp_ms" }),
+    decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    uniqueIndex("claims_user_offer_uq").on(t.userId, t.offerId),
+    index("claims_status_idx").on(t.status, t.submittedAt),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Wallet ledger & payouts                                              */
+/* ------------------------------------------------------------------ */
+
+export type TransactionType = "reward" | "referral" | "daily" | "payout" | "payout_refund" | "adjustment";
+
+/** Append-only ledger. Balance = sum(amount). Credits are positive, debits negative. */
+export const transactions = sqliteTable(
+  "transactions",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").$type<TransactionType>().notNull(),
+    amount: integer("amount").notNull(),
+    description: text("description").notNull(),
+    claimId: text("claim_id").references(() => claims.id, { onDelete: "set null" }),
+    payoutId: text("payout_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("transactions_user_idx").on(t.userId, t.createdAt),
+    uniqueIndex("transactions_claim_uq").on(t.claimId),
+  ],
+);
+
+export type PayoutStatus = "requested" | "paid" | "rejected";
+
+export const payouts = sqliteTable(
+  "payouts",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    account: text("account").notNull(),
+    accountName: text("account_name").notNull(),
+    status: text("status").$type<PayoutStatus>().notNull().default("requested"),
+    adminNote: text("admin_note"),
+    createdAt: createdAt(),
+    processedAt: integer("processed_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("payouts_status_idx").on(t.status, t.createdAt)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Notifications                                                        */
 /* ------------------------------------------------------------------ */
 
 export type NotificationType =
-  | "new_member"
-  | "new_post"
-  | "new_comment"
-  | "new_like"
-  | "membership_canceled"
-  | "new_message";
+  | "claim_approved"
+  | "claim_rejected"
+  | "payout_paid"
+  | "payout_rejected"
+  | "referral_bonus"
+  | "welcome";
 
 export const notifications = sqliteTable(
   "notifications",
@@ -237,7 +200,6 @@ export const notifications = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
     type: text("type").$type<NotificationType>().notNull(),
     title: text("title").notNull(),
     body: text("body"),
@@ -248,92 +210,47 @@ export const notifications = sqliteTable(
   (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
 );
 
-export const messages = sqliteTable(
-  "messages",
-  {
-    id: id(),
-    senderId: text("sender_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    recipientId: text("recipient_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    body: text("body").notNull(),
-    readAt: integer("read_at", { mode: "timestamp_ms" }),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    index("messages_sender_idx").on(t.senderId, t.createdAt),
-    index("messages_recipient_idx").on(t.recipientId, t.createdAt),
-  ],
-);
-
 /* ------------------------------------------------------------------ */
-/* Relations                                                           */
+/* Relations                                                            */
 /* ------------------------------------------------------------------ */
 
-export const usersRelations = relations(users, ({ one, many }) => ({
-  creator: one(creators, { fields: [users.id], references: [creators.userId] }),
-  memberships: many(memberships),
+export const usersRelations = relations(users, ({ many }) => ({
+  claims: many(claims),
+  transactions: many(transactions),
+  payouts: many(payouts),
 }));
 
-export const creatorsRelations = relations(creators, ({ one, many }) => ({
-  user: one(users, { fields: [creators.userId], references: [users.id] }),
-  tiers: many(tiers),
-  posts: many(posts),
-  memberships: many(memberships),
+export const partnersRelations = relations(partners, ({ many }) => ({
+  offers: many(offers),
 }));
 
-export const tiersRelations = relations(tiers, ({ one, many }) => ({
-  creator: one(creators, { fields: [tiers.creatorId], references: [creators.id] }),
-  memberships: many(memberships),
+export const offersRelations = relations(offers, ({ one, many }) => ({
+  partner: one(partners, { fields: [offers.partnerId], references: [partners.id] }),
+  claims: many(claims),
 }));
 
-export const membershipsRelations = relations(memberships, ({ one }) => ({
-  user: one(users, { fields: [memberships.userId], references: [users.id] }),
-  creator: one(creators, { fields: [memberships.creatorId], references: [creators.id] }),
-  tier: one(tiers, { fields: [memberships.tierId], references: [tiers.id] }),
+export const claimsRelations = relations(claims, ({ one }) => ({
+  user: one(users, { fields: [claims.userId], references: [users.id] }),
+  offer: one(offers, { fields: [claims.offerId], references: [offers.id] }),
 }));
 
-export const postsRelations = relations(posts, ({ one, many }) => ({
-  creator: one(creators, { fields: [posts.creatorId], references: [creators.id] }),
-  minTier: one(tiers, { fields: [posts.minTierId], references: [tiers.id] }),
-  likes: many(postLikes),
-  comments: many(comments),
+export const transactionsRelations = relations(transactions, ({ one }) => ({
+  user: one(users, { fields: [transactions.userId], references: [users.id] }),
+  claim: one(claims, { fields: [transactions.claimId], references: [claims.id] }),
 }));
 
-export const postLikesRelations = relations(postLikes, ({ one }) => ({
-  post: one(posts, { fields: [postLikes.postId], references: [posts.id] }),
-  user: one(users, { fields: [postLikes.userId], references: [users.id] }),
-}));
-
-export const commentsRelations = relations(comments, ({ one }) => ({
-  post: one(posts, { fields: [comments.postId], references: [posts.id] }),
-  user: one(users, { fields: [comments.userId], references: [users.id] }),
-}));
-
-export const paymentsRelations = relations(payments, ({ one }) => ({
-  user: one(users, { fields: [payments.userId], references: [users.id] }),
-  creator: one(creators, { fields: [payments.creatorId], references: [creators.id] }),
-  tier: one(tiers, { fields: [payments.tierId], references: [tiers.id] }),
+export const payoutsRelations = relations(payouts, ({ one }) => ({
+  user: one(users, { fields: [payouts.userId], references: [users.id] }),
 }));
 
 export const notificationsRelations = relations(notifications, ({ one }) => ({
   user: one(users, { fields: [notifications.userId], references: [users.id] }),
-  actor: one(users, { fields: [notifications.actorId], references: [users.id] }),
-}));
-
-export const messagesRelations = relations(messages, ({ one }) => ({
-  sender: one(users, { fields: [messages.senderId], references: [users.id] }),
-  recipient: one(users, { fields: [messages.recipientId], references: [users.id] }),
 }));
 
 export type User = typeof users.$inferSelect;
-export type Creator = typeof creators.$inferSelect;
-export type Tier = typeof tiers.$inferSelect;
-export type Membership = typeof memberships.$inferSelect;
-export type Post = typeof posts.$inferSelect;
-export type Comment = typeof comments.$inferSelect;
-export type Payment = typeof payments.$inferSelect;
+export type Partner = typeof partners.$inferSelect;
+export type Offer = typeof offers.$inferSelect;
+export type Claim = typeof claims.$inferSelect;
+export type Transaction = typeof transactions.$inferSelect;
+export type Payout = typeof payouts.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
-export type Message = typeof messages.$inferSelect;

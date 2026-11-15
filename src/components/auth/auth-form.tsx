@@ -1,18 +1,19 @@
 "use client";
 
+import { useFormAction } from "@/components/forms/use-form-action";
 import { AlertCircle } from "lucide-react";
 import Link from "next/link";
-import { useActionState } from "react";
+
 import { loginAction, signupAction } from "@/actions/auth";
 import { Field, Input } from "@/components/ui/input";
 import { SubmitButton } from "@/components/ui/submit-button";
 
-export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: string }) {
-  const [state, action] = useActionState(mode === "login" ? loginAction : signupAction, undefined);
+export function AuthForm({ mode, next, refCode }: { mode: "login" | "signup"; next?: string; refCode?: string }) {
+  const { state, pending, onSubmit } = useFormAction(mode === "login" ? loginAction : signupAction);
   const fe = state?.fieldErrors;
 
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
       {state?.error && (
         <div className="flex items-center gap-2 rounded-xl bg-[color-mix(in_oklch,var(--danger)_12%,transparent)] px-3.5 py-3 text-sm font-medium text-danger">
@@ -52,8 +53,26 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
           aria-invalid={!!fe?.password}
         />
       </Field>
-      <SubmitButton size="lg" className="mt-2 w-full" pendingText={mode === "login" ? "Přihlašuji…" : "Vytvářím účet…"}>
-        {mode === "login" ? "Přihlásit se" : "Vytvořit účet"}
+      {mode === "signup" && (
+        <>
+          <Field label="Kód pozvánky (nepovinné)" htmlFor="ref" error={fe?.ref} hint={refCode ? "Bonus za pozvánku dostaneš po první splněné výzvě." : undefined}>
+            <Input id="ref" name="ref" defaultValue={refCode} placeholder="např. K7M2QX9" className="font-mono uppercase" aria-invalid={!!fe?.ref} />
+          </Field>
+          <Field error={fe?.terms}>
+            <label className="flex items-start gap-2.5 text-sm text-muted-fg">
+              <input type="checkbox" name="terms" className="mt-0.5 size-4 shrink-0 accent-[var(--brand)]" />
+              <span>
+                Souhlasím s{" "}
+                <Link href="/podminky" target="_blank" className="font-medium text-brand hover:underline">
+                  podmínkami používání
+                </Link>
+              </span>
+            </label>
+          </Field>
+        </>
+      )}
+      <SubmitButton pending={pending} size="lg" className="mt-2 w-full" pendingText={mode === "login" ? "Přihlašuji…" : "Vytvářím účet…"}>
+        {mode === "login" ? "Přihlásit se" : "Vytvořit účet zdarma"}
       </SubmitButton>
       <p className="text-center text-sm text-muted-fg">
         {mode === "login" ? (
