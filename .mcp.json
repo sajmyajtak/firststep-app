@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "firststep": {
+      "command": "node",
+      "args": [
+        "bin/firststep.mjs",
+        "mcp"
+      ]
+    }
+  }
+}

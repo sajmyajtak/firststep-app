@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { claims, offers } from "@/lib/db/schema";
+import { claims, offerDismissals, offers } from "@/lib/db/schema";
 import type { FormState } from "./types";
 
 const submitSchema = z.object({
@@ -66,6 +66,23 @@ export async function cancelClaimAction(offerId: string) {
   await db
     .delete(claims)
     .where(and(eq(claims.userId, user.id), eq(claims.offerId, offerId), eq(claims.status, "started")));
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** "Nezajímá mě": hides the offer from the user's overview. */
+export async function dismissOfferAction(offerId: string) {
+  const user = await getCurrentUser();
+  if (!user) return { error: "auth" };
+  await db.insert(offerDismissals).values({ userId: user.id, offerId }).onConflictDoNothing();
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function restoreDismissedAction() {
+  const user = await getCurrentUser();
+  if (!user) return { error: "auth" };
+  await db.delete(offerDismissals).where(eq(offerDismissals.userId, user.id));
   revalidatePath("/", "layout");
   return { ok: true };
 }

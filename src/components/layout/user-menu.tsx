@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Gift, ListChecks, LogOut, Settings, Shield, Users, Wallet } from "lucide-react";
+import { Gift, LifeBuoy, LineChart, ListChecks, LogOut, MessageSquare, Settings, Shield, Users, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { logoutAction } from "@/actions/auth";
@@ -74,11 +74,17 @@ export function UserMenu({
           <Link href="/pozvi-pratele" className={item}>
             <Users /> Pozvi přátele
           </Link>
-          <Link href="/oznameni" className={item + " md:hidden"}>
-            <Bell /> Oznámení
+          <Link href="/zpravy" className={item}>
+            <MessageSquare /> Zprávy
+          </Link>
+          <Link href="/propojit" className={item}>
+            <LineChart /> Moje platby
           </Link>
           <Link href="/nastaveni" className={item}>
             <Settings /> Nastavení
+          </Link>
+          <Link href="/podpora" className={item}>
+            <LifeBuoy /> Podpora
           </Link>
           {isAdmin && (
             <Link href="/admin" className={item}>

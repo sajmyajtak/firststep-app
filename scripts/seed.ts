@@ -131,7 +131,7 @@ for (const [i, accent] of proofColors.entries()) {
 /* ------------------------------------------------------------------ */
 /* Wipe                                                                 */
 /* ------------------------------------------------------------------ */
-for (const t of [s.notifications, s.transactions, s.payouts, s.claims, s.offers, s.partners, s.sessions, s.users]) {
+for (const t of [s.bankTransactions, s.offerDismissals, s.notifications, s.transactions, s.payouts, s.claims, s.offers, s.partners, s.sessions, s.users]) {
   await db.delete(t);
 }
 const passwordHash = await bcrypt.hash("heslo1234", 10);
@@ -533,6 +533,7 @@ const demo: U = {
   referralCode: "JANA2026",
   payoutAccount: "19-2000145399/0800",
   payoutName: "Jana Nováková",
+  walletActivatedAt: ago(30),
   dailyStreak: 3,
   lastDailyDate: new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date(now - DAY)),
   createdAt: ago(75),
@@ -692,6 +693,7 @@ for (const u of others.slice(2)) {
   const amount = Math.floor((b * (0.6 + rand() * 0.4)) / 10000) * 10000;
   if (amount < kc(200)) continue;
   const pending = requested < 7 && rand() < 0.35;
+  u.walletActivatedAt = ago(45);
   if (pending) requested++;
   const id = crypto.randomUUID();
   const createdAt = pending ? ago(rand() * 2) : ago(3 + rand() * 40);
@@ -753,6 +755,10 @@ await insertMany(s.claims, claimRows);
 await insertMany(s.transactions, txRows, 300);
 await insertMany(s.payouts, payoutRows);
 await insertMany(s.notifications, notifRows);
+
+// the demo user has a statement uploaded, so the overview shows spending tips
+const { importStatement, demoStatementCsv } = await import("../src/lib/insights");
+await importStatement(demo.id, demoStatementCsv());
 
 const submitted = claimRows.filter((c) => c.status === "submitted").length;
 console.log(

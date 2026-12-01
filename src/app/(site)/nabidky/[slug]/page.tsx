@@ -46,7 +46,7 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
         <ArrowLeft className="size-4" /> Všechny nabídky
       </Link>
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_380px]">
         <div className="min-w-0">
           <div className="flex items-start gap-4">
             <PartnerLogo partner={offer.partner} size="lg" />
@@ -112,8 +112,8 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
         {/* Sticky reward card */}
         <div className="lg:sticky lg:top-24 lg:self-start">
           <Card className="overflow-hidden">
-            <div className="relative overflow-hidden bg-[#0d2620] px-6 py-6 text-white">
-              <div className="absolute -top-12 -right-12 size-40 rounded-full bg-[oklch(0.85_0.17_125)] opacity-30 blur-3xl" />
+            <div className="relative overflow-hidden bg-night px-6 py-6 text-white">
+              <div className="absolute -top-12 -right-12 size-40 rounded-full bg-action opacity-30 blur-3xl" />
               <p className="relative text-sm text-white/70">Tvoje odměna</p>
               <p className="relative mt-1 text-5xl font-semibold tracking-tight">{formatMoney(reward)}</p>
               <p className="relative mt-2 text-xs text-white/60">Skutečné peníze do peněženky, pak na tvůj účet</p>

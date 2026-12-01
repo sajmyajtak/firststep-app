@@ -2,6 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { CheckCircle2, Clock, Gift, Send, UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import QRCode from "qrcode";
 import { CopyField } from "@/components/common/copy-field";
 import { ShareButton } from "@/components/common/share-button";
 import { Avatar } from "@/components/ui/avatar";
@@ -25,6 +26,7 @@ export default async function ReferralPage() {
   const h = await headers();
   const origin = process.env.APP_URL?.replace(/\/$/, "") ?? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
   const link = `${origin}/signup?ref=${user.referralCode}`;
+  const qr = await QRCode.toString(link, { type: "svg", margin: 0, color: { dark: "#0f2f2a", light: "#ffffff" } });
 
   const [friends, [earned]] = await Promise.all([
     db
@@ -41,10 +43,10 @@ export default async function ReferralPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
-      <div className="relative overflow-hidden rounded-[2rem] bg-[#0d2620] px-6 py-10 text-white sm:px-10">
-        <div className="pointer-events-none absolute -top-24 -right-10 size-72 rounded-full bg-[oklch(0.85_0.17_125)] opacity-25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-10 size-72 rounded-full bg-[oklch(0.7_0.16_162)] opacity-40 blur-3xl" />
-        <div className="relative grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-center">
+      <div className="relative overflow-hidden rounded-[2rem] bg-night-2 px-6 py-10 text-white sm:px-10">
+        <div className="pointer-events-none absolute -top-24 -right-10 size-72 rounded-full bg-action opacity-25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -left-10 size-72 rounded-full bg-brand opacity-40 blur-3xl" />
+        <div className="relative grid grid-cols-1 gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-center">
           <div>
             <p className="text-sm font-medium text-white/70">Pozvi přátele</p>
             <h1 className="mt-2 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
@@ -58,7 +60,11 @@ export default async function ReferralPage() {
           <div className="flex flex-col gap-3 rounded-3xl bg-white/10 p-5 backdrop-blur">
             <p className="text-xs text-white/70">Tvůj kód</p>
             <p className="font-mono text-3xl font-semibold tracking-[0.2em]">{user.referralCode}</p>
-            <CopyField value={link} label="Kopírovat odkaz" className="border-white/15 bg-white text-[#0d2620]" />
+            <CopyField value={link} label="Kopírovat odkaz" className="border-white/15 bg-white text-night" />
+            <div className="flex items-center gap-4 rounded-2xl bg-white p-3 text-night">
+              <div className="size-24 shrink-0 [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: qr }} />
+              <p className="text-sm font-semibold">Ať kamarád naskenuje kód — registrace s tvou pozvánkou se otevře sama.</p>
+            </div>
             <ShareButton
               url={`/signup?ref=${user.referralCode}`}
               title="FirstStep"
@@ -82,7 +88,7 @@ export default async function ReferralPage() {
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.2fr]">
         <Card>
           <CardHeader>
             <CardTitle>Jak to funguje</CardTitle>

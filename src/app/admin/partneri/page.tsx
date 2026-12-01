@@ -24,7 +24,7 @@ export default async function PartnersPage() {
   return (
     <>
       <PageHeader title="Partneři" description="Firmy, jejichž nabídky v aplikaci zobrazuješ." />
-      <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_380px]">
         <div className="flex flex-col gap-3">
           {rows.map(({ partner: p, offerCount }) => (
             <Card key={p.id} className="flex flex-wrap items-center gap-4 p-4">

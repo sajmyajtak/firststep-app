@@ -6,7 +6,10 @@ const base =
   "inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all duration-200 select-none disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&_svg]:size-4 [&_svg]:shrink-0";
 
 const variants = {
-  primary: "bg-brand text-brand-fg shadow-[0_8px_24px_-8px_color-mix(in_oklch,var(--brand)_70%,transparent)] hover:brightness-110",
+  primary: "bg-action text-action-fg font-semibold shadow-[0_8px_24px_-10px_color-mix(in_oklch,var(--action)_80%,transparent)] hover:brightness-105",
+  brand: "bg-brand text-brand-fg hover:brightness-110",
+  night: "bg-night text-on-night hover:brightness-125",
+  "on-night": "bg-white/10 text-on-night hover:bg-white/15",
   ink: "bg-fg text-bg hover:opacity-90",
   secondary: "bg-muted text-fg hover:bg-[color-mix(in_oklch,var(--muted)_80%,var(--fg)_8%)]",
   outline: "border border-border bg-card text-fg hover:bg-muted",

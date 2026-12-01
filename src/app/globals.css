@@ -15,6 +15,12 @@
   --brand-fg: oklch(0.99 0 0);
   --brand-soft: oklch(0.95 0.045 162);
   --money: oklch(0.55 0.15 155);
+  --night: oklch(0.27 0.06 178);
+  --night-2: oklch(0.21 0.045 185);
+  --on-night: oklch(0.98 0.01 150);
+  --on-night-2: oklch(0.98 0.01 150 / 0.72);
+  --action: oklch(0.89 0.18 132);
+  --action-fg: oklch(0.24 0.06 178);
   --success: oklch(0.62 0.16 155);
   --danger: oklch(0.6 0.21 25);
   --warning: oklch(0.75 0.15 75);
@@ -35,6 +41,12 @@
   --brand-fg: oklch(0.17 0.03 170);
   --brand-soft: oklch(0.29 0.05 165);
   --money: oklch(0.78 0.16 155);
+  --night: oklch(0.24 0.05 178);
+  --night-2: oklch(0.18 0.035 185);
+  --on-night: oklch(0.98 0.01 150);
+  --on-night-2: oklch(0.98 0.01 150 / 0.72);
+  --action: oklch(0.88 0.18 132);
+  --action-fg: oklch(0.22 0.05 178);
   --success: oklch(0.72 0.15 155);
   --danger: oklch(0.68 0.19 25);
   --warning: oklch(0.8 0.14 75);
@@ -43,7 +55,7 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-dm), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
   --color-bg: var(--bg);
@@ -58,6 +70,12 @@
   --color-brand-fg: var(--brand-fg);
   --color-brand-soft: var(--brand-soft);
   --color-money: var(--money);
+  --color-night: var(--night);
+  --color-night-2: var(--night-2);
+  --color-on-night: var(--on-night);
+  --color-on-night-2: var(--on-night-2);
+  --color-action: var(--action);
+  --color-action-fg: var(--action-fg);
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-warning: var(--warning);
@@ -68,6 +86,7 @@
   --animate-fade-up: fade-up 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-float: float 8s ease-in-out infinite;
   --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-marquee: marquee 40s linear infinite;
 }
 
 @keyframes fade-up {
@@ -88,6 +107,15 @@
   }
   50% {
     transform: translate3d(0, -18px, 0) scale(1.04);
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
   }
 }
 

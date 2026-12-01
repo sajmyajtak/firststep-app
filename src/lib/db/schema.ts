@@ -32,6 +32,7 @@ export const users = sqliteTable(
     // payout bank account (Czech account number or IBAN)
     payoutAccount: text("payout_account"),
     payoutName: text("payout_name"),
+    walletActivatedAt: integer("wallet_activated_at", { mode: "timestamp_ms" }),
     dailyStreak: integer("daily_streak").notNull().default(0),
     lastDailyDate: text("last_daily_date"),
     createdAt: createdAt(),
@@ -138,7 +139,7 @@ export const claims = sqliteTable(
 /* Wallet ledger & payouts                                              */
 /* ------------------------------------------------------------------ */
 
-export type TransactionType = "reward" | "referral" | "daily" | "payout" | "payout_refund" | "adjustment";
+export type TransactionType = "reward" | "referral" | "daily" | "activation" | "payout" | "payout_refund" | "adjustment";
 
 /** Append-only ledger. Balance = sum(amount). Credits are positive, debits negative. */
 export const transactions = sqliteTable(
@@ -191,6 +192,8 @@ export type NotificationType =
   | "payout_paid"
   | "payout_rejected"
   | "referral_bonus"
+  | "insight"
+  | "new_offer"
   | "welcome";
 
 export const notifications = sqliteTable(
@@ -208,6 +211,47 @@ export const notifications = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Offer dismissals ("Nezajímá mě")                                     */
+/* ------------------------------------------------------------------ */
+
+export const offerDismissals = sqliteTable(
+  "offer_dismissals",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    offerId: text("offer_id")
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("offer_dismissals_uq").on(t.userId, t.offerId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Imported bank statement lines (for spending insights)                */
+/* ------------------------------------------------------------------ */
+
+export const bankTransactions = sqliteTable(
+  "bank_transactions",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // YYYY-MM-DD
+    date: text("date").notNull(),
+    // minor units, negative = money out
+    amount: integer("amount").notNull(),
+    counterparty: text("counterparty").notNull().default(""),
+    description: text("description").notNull().default(""),
+    category: text("category").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("bank_tx_user_idx").on(t.userId, t.date)],
 );
 
 /* ------------------------------------------------------------------ */

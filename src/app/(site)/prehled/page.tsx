@@ -1,20 +1,25 @@
 import { eq } from "drizzle-orm";
-import { ArrowRight, Hourglass, Sparkles, Users, Wallet } from "lucide-react";
+import { ArrowRight, Hourglass, LineChart, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { FlashToast } from "@/components/common/flash-toast";
+import { ActivateWalletCard } from "@/components/dashboard/activate-wallet";
+import { LevelPill } from "@/components/dashboard/level-pill";
+import { OfferTip } from "@/components/dashboard/offer-tip";
+import { PillarTabs } from "@/components/dashboard/pillar-tabs";
+import { InsightCard } from "@/components/insights/insight-card";
 import { ClaimStatusBadge } from "@/components/offers/claim-status";
-import { OfferCard } from "@/components/offers/offer-card";
 import { PartnerLogo } from "@/components/offers/partner-logo";
 import { DailyBonus } from "@/components/wallet/daily-bonus";
-import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth";
-import { DAILY_BONUS_SCHEDULE, MIN_PAYOUT, REFERRAL_BONUS } from "@/lib/constants";
+import { DAILY_BONUS_SCHEDULE, MIN_PAYOUT, PILLARS, REFERRAL_BONUS, WALLET_ACTIVATION_BONUS, pillarOf } from "@/lib/constants";
 import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { bankTransactions, users } from "@/lib/db/schema";
 import { formatMoney } from "@/lib/format";
+import { analyze } from "@/lib/insights";
+import { getLevel } from "@/lib/levels";
 import { getAvailableTotal, getOffers, getUserClaims } from "@/lib/offers";
 import { dailyState, getWalletSummary } from "@/lib/wallet";
 
@@ -22,153 +27,158 @@ export const metadata: Metadata = { title: "Přehled" };
 
 export default async function DashboardPage() {
   const user = await requireUser("/prehled");
-  const [wallet, available, recommended, claims, row] = await Promise.all([
+  const [wallet, available, offers, claims, row, level, statementLines] = await Promise.all([
     getWalletSummary(user.id),
     getAvailableTotal(user.id),
-    getOffers({ userId: user.id, onlyAvailable: true, sort: "recommended", limit: 6 }),
+    getOffers({ userId: user.id, onlyAvailable: true, excludeDismissed: true, sort: "recommended", limit: 60 }),
     getUserClaims(user.id),
-    db.query.users.findFirst({ where: eq(users.id, user.id), columns: { dailyStreak: true, lastDailyDate: true } }),
+    db.query.users.findFirst({
+      where: eq(users.id, user.id),
+      columns: { dailyStreak: true, lastDailyDate: true, walletActivatedAt: true },
+    }),
+    getLevel(user.id),
+    db.$count(bankTransactions, eq(bankTransactions.userId, user.id)),
   ]);
+  const insights = statementLines > 0 ? (await analyze(user.id)).insights : [];
   const daily = dailyState(row ?? { dailyStreak: 0, lastDailyDate: null });
   const active = claims.filter((c) => c.status === "started" || c.status === "submitted" || c.status === "rejected");
-  const done = claims.filter((c) => c.status === "approved").length;
-  const potential = wallet.earned + wallet.pending + available.sum;
-  const progress = potential > 0 ? Math.round(((wallet.earned + wallet.pending) / potential) * 100) : 0;
   const firstName = user.name.split(" ")[0];
 
+  const tabs = PILLARS.map((p) => {
+    const tips = insights.filter((i) => i.pillar === p.id);
+    const linked = new Set(tips.map((t) => t.offer?.slug).filter(Boolean));
+    const list = offers.filter((o) => pillarOf(o.category) === p.id && !linked.has(o.slug)).slice(0, 6);
+    return {
+      id: p.id,
+      label: p.label,
+      count: tips.length + list.length,
+      content: (
+        <div className="flex flex-col gap-3">
+          {tips.map((t) => (
+            <InsightCard key={t.id} insight={t} />
+          ))}
+          {list.map((o) => (
+            <OfferTip key={o.id} offer={o} />
+          ))}
+          {tips.length + list.length === 0 && (
+            <p className="rounded-3xl border border-dashed border-border p-6 text-center text-sm text-muted-fg">
+              Tady máš všechno hotovo. Mrkni do ostatních záložek nebo do{" "}
+              <Link href="/nabidky" className="font-medium text-brand hover:underline">
+                všech nabídek
+              </Link>
+              .
+            </p>
+          )}
+        </div>
+      ),
+    };
+  });
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
       <Suspense>
-        <FlashToast messages={{ welcome: `Vítej, ${firstName}! Vyber si první nabídku 🎉` }} />
+        <FlashToast messages={{ welcome: `Vítej, ${firstName}! Začni první výzvou 🎉` }} />
       </Suspense>
-      <div className="mb-6 flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Ahoj, {firstName} 👋</h1>
-        <p className="text-muted-fg">
-          {done > 0
-            ? `Splnil(a) jsi už ${done} ${done === 1 ? "výzvu" : done < 5 ? "výzvy" : "výzev"}. Jen tak dál!`
-            : "Splň první výzvu a získej odměnu ještě tento týden."}
-        </p>
+
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-muted-fg">Ahoj {firstName} 👋</p>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Přehled</h1>
+        </div>
+        <Link href="/moje-vyzvy?stav=approved">
+          <LevelPill level={level} />
+        </Link>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        {/* Wallet */}
-        <Card className="relative overflow-hidden border-transparent bg-[#0d2620] p-6 text-white">
-          <div className="pointer-events-none absolute -top-20 -right-16 size-56 rounded-full bg-[oklch(0.7_0.16_162)] opacity-40 blur-3xl" />
-          <div className="relative flex items-center justify-between">
-            <p className="flex items-center gap-2 text-sm text-white/70">
-              <Wallet className="size-4" /> Peněženka
-            </p>
-            <Link href="/penezenka" className="text-xs font-medium text-white/70 hover:text-white">
-              Detail →
-            </Link>
-          </div>
-          <p className="relative mt-3 text-5xl font-semibold tracking-tight">{formatMoney(wallet.balance)}</p>
-          <div className="relative mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-white/70">
-            <span className="inline-flex items-center gap-1.5">
-              <Hourglass className="size-3.5" /> Čeká na ověření: <strong className="text-white">{formatMoney(wallet.pending)}</strong>
-            </span>
-          </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          {/* wallet bar */}
           <Link
             href="/penezenka"
-            className="relative mt-6 inline-flex h-11 w-full items-center justify-center rounded-full bg-white text-sm font-semibold text-[#0d2620] transition-transform active:scale-[0.98]"
+            className="relative flex flex-wrap items-center gap-x-6 gap-y-3 overflow-hidden rounded-3xl bg-night p-5 text-on-night shadow-[var(--shadow-lift)] sm:p-6"
           >
-            {wallet.balance >= MIN_PAYOUT ? "Vybrat na účet" : `Výběr od ${formatMoney(MIN_PAYOUT)}`}
+            <div className="pointer-events-none absolute -top-20 -right-10 size-56 rounded-full bg-action opacity-15 blur-3xl" />
+            <div className="relative">
+              <p className="text-sm text-on-night-2">Peněženka</p>
+              <p className="text-4xl font-bold tracking-tight sm:text-5xl">{formatMoney(wallet.balance)}</p>
+            </div>
+            <div className="relative flex flex-col gap-1 text-sm text-on-night-2">
+              <span className="inline-flex items-center gap-1.5">
+                <Hourglass className="size-3.5" /> Čeká na ověření: <strong className="text-on-night">{formatMoney(wallet.pending)}</strong>
+              </span>
+              <span>Ještě můžeš získat: <strong className="text-action">{formatMoney(available.sum)}</strong></span>
+            </div>
+            <span className="relative ml-auto inline-flex h-11 items-center gap-2 rounded-full bg-action px-5 text-sm font-semibold text-action-fg">
+              {wallet.balance >= MIN_PAYOUT ? "Vybrat na účet" : `Výběr od ${formatMoney(MIN_PAYOUT)}`} <ArrowRight className="size-4" />
+            </span>
           </Link>
-        </Card>
 
-        <DailyBonus {...daily} schedule={DAILY_BONUS_SCHEDULE} />
+          {!row?.walletActivatedAt && <ActivateWalletCard bonus={WALLET_ACTIVATION_BONUS} defaultName={user.name} />}
 
-        {/* Potential */}
-        <Card className="flex flex-col p-6">
-          <p className="flex items-center gap-2 font-semibold">
-            <Sparkles className="size-5 text-brand" /> Ještě můžeš získat
-          </p>
-          <p className="mt-3 text-4xl font-semibold tracking-tight text-money">{formatMoney(available.sum)}</p>
-          <p className="mt-1 text-sm text-muted-fg">z {available.count} nabídek, které jsi ještě nezkusil(a)</p>
-          <div className="mt-5">
-            <div className="mb-1.5 flex justify-between text-xs text-muted-fg">
-              <span>Tvůj pokrok</span>
-              <span className="font-medium text-fg">{progress} %</span>
+          {statementLines === 0 && (
+            <Link
+              href="/propojit"
+              className="flex items-center gap-4 rounded-3xl border border-dashed border-brand/40 bg-brand-soft/40 p-5 transition-colors hover:bg-brand-soft/70"
+            >
+              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand text-brand-fg">
+                <LineChart className="size-5" />
+              </span>
+              <span className="flex-1">
+                <span className="block font-semibold">Ukaž mi své platby a já najdu, kde ušetřit</span>
+                <span className="block text-sm text-muted-fg">Nahraj výpis z banky — tipy pro tebe se objeví tady v záložkách.</span>
+              </span>
+              <ArrowRight className="size-5 text-muted-fg" />
+            </Link>
+          )}
+
+          <section>
+            <PillarTabs tabs={tabs} initial={insights.length ? insights[0]!.pillar : "earn"} />
+          </section>
+        </div>
+
+        <aside className="flex flex-col gap-6">
+          <DailyBonus {...daily} schedule={DAILY_BONUS_SCHEDULE} />
+
+          {active.length > 0 && (
+            <Card className="p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="font-bold">Rozpracované</h2>
+                <Link href="/moje-vyzvy" className="text-sm font-medium text-brand hover:underline">
+                  Vše
+                </Link>
+              </div>
+              <ul className="-mx-2 flex flex-col">
+                {active.slice(0, 4).map((c) => (
+                  <li key={c.id}>
+                    <Link href={`/nabidky/${c.offer.slug}`} className="flex items-center gap-3 rounded-2xl px-2 py-2.5 hover:bg-muted">
+                      <PartnerLogo partner={c.offer.partner} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{c.offer.title}</span>
+                        <ClaimStatusBadge status={c.status} className="mt-1" />
+                      </span>
+                      <span className="text-sm font-semibold text-money">+{formatMoney(c.reward)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          <Link
+            href="/pozvi-pratele"
+            className="group relative overflow-hidden rounded-3xl bg-night-2 p-6 text-on-night shadow-[var(--shadow-lift)]"
+          >
+            <Users className="size-6 text-action" />
+            <p className="mt-3 text-lg font-bold tracking-tight">Kamarádi jsou k nezaplacení</p>
+            <p className="mt-1 text-sm text-on-night-2">Po první splněné výzvě dostanete oba {formatMoney(REFERRAL_BONUS)}.</p>
+            <div className="mt-4 flex items-center gap-2 text-sm">
+              <span className="rounded-full bg-white px-3 py-1 font-semibold text-night">Ty +{formatMoney(REFERRAL_BONUS)}</span>
+              <span className="text-on-night-2">+</span>
+              <span className="rounded-full bg-white px-3 py-1 font-semibold text-night">Kámoš +{formatMoney(REFERRAL_BONUS)}</span>
             </div>
-            <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${progress}%` }} />
-            </div>
-          </div>
-          <ButtonLink href="/nabidky" variant="outline" className="mt-auto w-full">
-            Procházet nabídky <ArrowRight />
-          </ButtonLink>
-        </Card>
+          </Link>
+        </aside>
       </div>
-
-      {active.length > 0 && (
-        <section className="mt-10">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-xl font-semibold tracking-tight">Rozpracované výzvy</h2>
-            <Link href="/moje-vyzvy" className="text-sm font-medium text-brand hover:underline">
-              Všechny výzvy
-            </Link>
-          </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            {active.slice(0, 4).map((c) => (
-              <Link
-                key={c.id}
-                href={`/nabidky/${c.offer.slug}`}
-                className="flex items-center gap-4 rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-soft)] transition-shadow hover:shadow-[var(--shadow-lift)]"
-              >
-                <PartnerLogo partner={c.offer.partner} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{c.offer.title}</p>
-                  <p className="mt-0.5 text-xs text-muted-fg">
-                    {c.status === "started"
-                      ? "Další krok: potvrď splnění"
-                      : c.status === "submitted"
-                        ? `Ověřujeme · obvykle do ${c.offer.confirmDays} dnů`
-                        : "Zamítnuto — zkontroluj důvod"}
-                  </p>
-                </div>
-                <div className="flex flex-col items-end gap-1.5">
-                  <span className="text-sm font-semibold text-money">+{formatMoney(c.reward)}</span>
-                  <ClaimStatusBadge status={c.status} />
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {recommended.length > 0 && (
-        <section className="mt-10">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-xl font-semibold tracking-tight">Doporučené pro tebe</h2>
-            <Link href="/nabidky" className="text-sm font-medium text-brand hover:underline">
-              Všechny nabídky
-            </Link>
-          </div>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {recommended.map((o) => (
-              <OfferCard key={o.id} offer={o} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="mt-10">
-        <Link
-          href="/pozvi-pratele"
-          className="group flex flex-col items-start gap-4 rounded-3xl border border-border bg-gradient-to-br from-brand-soft to-card p-6 shadow-[var(--shadow-soft)] sm:flex-row sm:items-center"
-        >
-          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand text-brand-fg">
-            <Users className="size-6" />
-          </span>
-          <div className="flex-1">
-            <p className="font-semibold">Pozvi kamarády a dostanete oba {formatMoney(REFERRAL_BONUS)}</p>
-            <p className="mt-0.5 text-sm text-muted-fg">Bonus přijde, jakmile kamarád splní svou první výzvu.</p>
-          </div>
-          <span className="inline-flex items-center gap-1 text-sm font-medium text-brand">
-            Pozvat <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-          </span>
-        </Link>
-      </section>
     </div>
   );
 }

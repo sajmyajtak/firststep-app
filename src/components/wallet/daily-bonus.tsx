@@ -59,7 +59,7 @@ export function DailyBonus({
               key={i}
               className={cn(
                 "flex flex-col items-center gap-1 rounded-xl border px-0.5 py-2 text-center transition-colors",
-                done ? "border-transparent bg-brand text-brand-fg" : "border-border bg-bg",
+                done ? "border-transparent bg-night text-on-night" : "border-border bg-bg",
                 isNext && "border-brand ring-2 ring-[color-mix(in_oklch,var(--brand)_25%,transparent)]",
                 i === schedule.length - 1 && !done && "bg-[color-mix(in_oklch,oklch(0.8_0.18_128)_18%,var(--bg))]",
               )}
@@ -88,7 +88,7 @@ export function DailyBonus({
         }
         className={cn(
           "relative mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold transition-all active:scale-[0.98]",
-          claimed ? "bg-muted text-muted-fg" : "bg-brand text-brand-fg hover:brightness-110",
+          claimed ? "bg-muted text-muted-fg" : "bg-action text-action-fg hover:brightness-105",
         )}
       >
         {pending && <Loader2 className="size-4 animate-spin" />}

@@ -28,7 +28,7 @@ export function OfferForm({ partners, offer }: { partners: Partner[]; offer?: Of
   const partner = partners.find((p) => p.id === partnerId);
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-6 xl:grid-cols-[1fr_320px]">
+    <form onSubmit={onSubmit} className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_320px]">
       {offer && <input type="hidden" name="id" value={offer.id} />}
       <input type="hidden" name="endsAt" value={endsAt ? new Date(endsAt).toISOString() : ""} />
       <div className="flex flex-col gap-6">
@@ -60,7 +60,7 @@ export function OfferForm({ partners, offer }: { partners: Partner[]; offer?: Of
             <Field label="Název" error={fe?.title} hint="Krátce a konkrétně, např. „Založ si Účet Plus a zaplať kartou“.">
               <Input name="title" value={title} onChange={(e) => setTitle(e.target.value)} required />
             </Field>
-            <div className="grid gap-5 sm:grid-cols-[1fr_200px]">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-[1fr_200px]">
               <Field label="Adresa (slug)" error={fe?.slug} hint="Nech prázdné pro automatické vytvoření z názvu.">
                 <Input name="slug" defaultValue={offer?.slug ?? ""} placeholder="zalozeni-uctu-plus" />
               </Field>

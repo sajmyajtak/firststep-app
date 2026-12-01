@@ -1,6 +1,5 @@
-import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { DAILY_BONUS_SCHEDULE, MIN_PAYOUT, REFERRAL_BONUS } from "./constants";
+import { DAILY_BONUS_SCHEDULE, MIN_PAYOUT, REFERRAL_BONUS, WALLET_ACTIVATION_BONUS } from "./constants";
 import { db } from "./db";
 import { claims, payouts, transactions, users } from "./db/schema";
 import { formatMoney, pragueDate } from "./format";
@@ -21,7 +20,7 @@ export async function getWalletSummary(userId: string) {
     db
       .select({
         balance: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number),
-        earned: sql<number>`coalesce(sum(case when ${transactions.type} in ('reward','referral','daily','adjustment') and ${transactions.amount} > 0 then ${transactions.amount} else 0 end), 0)`.mapWith(
+        earned: sql<number>`coalesce(sum(case when ${transactions.type} in ('reward','referral','daily','activation','adjustment') and ${transactions.amount} > 0 then ${transactions.amount} else 0 end), 0)`.mapWith(
           Number,
         ),
       })
@@ -299,3 +298,38 @@ export async function getBalances(userIds: string[]) {
   return map;
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Wallet activation                                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Activates the wallet by saving the payout account. The first activation
+ * credits a one-time bonus; later calls only update the account.
+ */
+export async function activateWallet(userId: string, account: string, name: string) {
+  const activated = await db
+    .update(users)
+    .set({ payoutAccount: account, payoutName: name, walletActivatedAt: new Date() })
+    .where(and(eq(users.id, userId), sql`${users.walletActivatedAt} is null`))
+    .returning({ id: users.id });
+  if (activated.length === 0) {
+    await db.update(users).set({ payoutAccount: account, payoutName: name }).where(eq(users.id, userId));
+    return { ok: true as const, bonus: 0 };
+  }
+  if (WALLET_ACTIVATION_BONUS > 0) {
+    await db.insert(transactions).values({
+      userId,
+      type: "activation",
+      amount: WALLET_ACTIVATION_BONUS,
+      description: "Bonus za aktivaci peněženky",
+    });
+    await notify(userId, {
+      type: "referral_bonus",
+      title: `Peněženka je aktivní — posílám ti ${formatMoney(WALLET_ACTIVATION_BONUS)} 🎉`,
+      body: "Odměny si teď můžeš vybírat na svůj účet.",
+      href: "/penezenka",
+    });
+  }
+  return { ok: true as const, bonus: WALLET_ACTIVATION_BONUS };
+}

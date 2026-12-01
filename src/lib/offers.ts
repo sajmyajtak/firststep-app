@@ -1,7 +1,6 @@
-import "server-only";
 import { and, asc, desc, eq, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "./db";
-import { claims, offers, partners, type ClaimStatus, type OfferDifficulty } from "./db/schema";
+import { claims, offerDismissals, offers, partners, type ClaimStatus, type OfferDifficulty } from "./db/schema";
 import { qc } from "./db/sql";
 
 export type OfferCard = {
@@ -36,6 +35,7 @@ export async function getOffers(opts: {
   q?: string;
   sort?: OfferSort;
   onlyAvailable?: boolean; // hide offers the user already started/finished
+  excludeDismissed?: boolean; // hide offers the user marked "not interested"
   featured?: boolean;
   includeInactive?: boolean;
   limit?: number;
@@ -58,6 +58,12 @@ export async function getOffers(opts: {
   if (userId && opts.onlyAvailable) {
     where.push(
       sql`not exists (select 1 from ${claims} where ${qc(claims.offerId)} = ${qc(offers.id)} and ${qc(claims.userId)} = ${userId})`,
+    );
+  }
+
+  if (userId && opts.excludeDismissed) {
+    where.push(
+      sql`not exists (select 1 from ${offerDismissals} where ${qc(offerDismissals.offerId)} = ${qc(offers.id)} and ${qc(offerDismissals.userId)} = ${userId})`,
     );
   }
 

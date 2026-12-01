@@ -23,7 +23,7 @@ export function PartnerForm({ partner, onDone }: { partner?: Partner; onDone?: (
       {partner && <input type="hidden" name="id" value={partner.id} />}
       <div className="flex items-center gap-4">
         <PartnerLogo partner={{ name: name || "?", color, logoUrl: partner?.logoUrl ?? null }} size="lg" />
-        <div className="grid flex-1 gap-4 sm:grid-cols-[1fr_120px]">
+        <div className="grid grid-cols-1 flex-1 gap-4 sm:grid-cols-[1fr_120px]">
           <Field label="Název" error={fe?.name}>
             <Input name="name" value={name} onChange={(e) => setName(e.target.value)} required />
           </Field>
