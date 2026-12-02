@@ -21,6 +21,7 @@ const TAG: Record<NotificationType, string> = {
   referral_bonus: "Bonus",
   insight: "Tip z plateb",
   new_offer: "Nová výzva",
+  code_used: "Tvůj kód",
   welcome: "Vítej",
 };
 

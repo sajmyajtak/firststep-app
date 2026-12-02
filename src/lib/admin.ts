@@ -103,7 +103,16 @@ export const offerInput = z.object({
     .default("")
     .refine((v) => v === "" || /^[a-z0-9-]+$/.test(v), "Jen malá písmena, čísla a pomlčky"),
   category: z.enum(categoryIds, { error: "Vyber kategorii" }),
-  reward: z.coerce.number({ error: "Zadej odměnu" }).min(1, "Odměna musí být aspoň 1 Kč").max(100000),
+  reward: z.coerce.number({ error: "Zadej bonus od nás (0 = žádný)" }).min(0, "Nesmí být záporný").max(100000),
+  serviceBonus: z.coerce.number().min(0, "Nesmí být záporný").max(100000).default(0),
+  serviceBonusNote: z.string().trim().max(120).default(""),
+  referralCode: z
+    .string()
+    .trim()
+    .max(60)
+    .default("")
+    .refine((v) => v === "" || /^[A-Za-z0-9_.\-]{2,60}$/.test(v), "Kód smí obsahovat jen písmena, čísla, tečku, pomlčku a podtržítko"),
+  allowCommunityCodes: flag,
   summary: z.string().trim().min(10, "Napiš krátký popis").max(200),
   description: z.string().trim().max(5000).default(""),
   steps: z.union([z.string().max(4000), z.array(z.string())]).default(""),
@@ -150,6 +159,10 @@ export async function saveOffer(input: unknown): Promise<Result<{ id: string; sl
     slug,
     category: d.category,
     reward: Math.round(d.reward * 100),
+    serviceBonus: Math.round(d.serviceBonus * 100),
+    serviceBonusNote: d.serviceBonusNote,
+    referralCode: d.referralCode || null,
+    allowCommunityCodes: d.allowCommunityCodes,
     summary: d.summary,
     description: d.description,
     steps,
@@ -169,7 +182,7 @@ export async function saveOffer(input: unknown): Promise<Result<{ id: string; sl
     return { ok: true, data: row, message: "Nabídka uložena" };
   }
   const [row] = await db.insert(offers).values(values).returning({ id: offers.id, slug: offers.slug });
-  if (values.isActive) await announceOffer(row!.slug, values.title, values.reward);
+  if (values.isActive) await announceOffer(row!.slug, values.title, values.reward + values.serviceBonus);
   return { ok: true, data: row!, message: "Nabídka vytvořena" };
 }
 
@@ -381,7 +394,7 @@ async function announceOffer(slug: string, title: string, reward: number) {
         userId: u.id,
         type: "new_offer" as const,
         title: `Nová výzva pro tebe: ${title}`,
-        body: `Za splnění ti pošlu ${czk}.`,
+        body: `Bonus až ${czk} za registraci přes doporučení.`,
         href: `/nabidky/${slug}`,
       })),
     );

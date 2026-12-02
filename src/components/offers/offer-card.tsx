@@ -1,7 +1,8 @@
-import { ArrowUpRight, Clock, Flame } from "lucide-react";
+import { ArrowUpRight, Clock, Flame, Ticket } from "lucide-react";
 import Link from "next/link";
 import { category, DIFFICULTY_LABEL } from "@/lib/constants";
-import { daysLeft, formatDuration, formatMoney } from "@/lib/format";
+import { daysLeft, formatDuration } from "@/lib/format";
+import { BonusBreakdown } from "@/components/referrals/bonus-breakdown";
 import type { OfferCard as OfferCardData } from "@/lib/offers";
 import { cn } from "@/lib/utils";
 import { ClaimStatusBadge } from "./claim-status";
@@ -45,15 +46,19 @@ export function OfferCard({ offer, className }: { offer: OfferCardData; classNam
       </div>
 
       <div className="mt-auto flex items-end justify-between gap-3 pt-5">
-        <div>
-          <p className="text-xs text-muted-fg">Odměna</p>
-          <p className="text-2xl font-semibold tracking-tight text-money">+{formatMoney(offer.reward)}</p>
+        <BonusBreakdown serviceBonus={offer.serviceBonus} reward={offer.reward} partner={offer.partner.name} />
+        <div className="flex flex-col items-end gap-1.5">
+          {offer.claimStatus ? (
+            <ClaimStatusBadge status={offer.claimStatus} />
+          ) : offer.isFeatured ? (
+            <span className="rounded-full bg-fg px-2.5 py-1 text-[11px] font-semibold text-bg">Doporučujeme</span>
+          ) : null}
+          {(offer.hasReferralCode || offer.allowCommunityCodes) && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-fg">
+              <Ticket className="size-3" /> přes kód
+            </span>
+          )}
         </div>
-        {offer.claimStatus ? (
-          <ClaimStatusBadge status={offer.claimStatus} />
-        ) : offer.isFeatured ? (
-          <span className="rounded-full bg-fg px-2.5 py-1 text-[11px] font-semibold text-bg">Doporučujeme</span>
-        ) : null}
       </div>
     </Link>
   );

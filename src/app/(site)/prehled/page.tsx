@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { ArrowRight, Hourglass, LineChart, Users } from "lucide-react";
+import { ArrowRight, Hourglass, LineChart, Ticket, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -21,13 +21,14 @@ import { formatMoney } from "@/lib/format";
 import { analyze } from "@/lib/insights";
 import { getLevel } from "@/lib/levels";
 import { getAvailableTotal, getOffers, getUserClaims } from "@/lib/offers";
+import { getUserCodes } from "@/lib/referrals";
 import { dailyState, getWalletSummary } from "@/lib/wallet";
 
 export const metadata: Metadata = { title: "Přehled" };
 
 export default async function DashboardPage() {
   const user = await requireUser("/prehled");
-  const [wallet, available, offers, claims, row, level, statementLines] = await Promise.all([
+  const [wallet, available, offers, claims, row, level, statementLines, myCodes] = await Promise.all([
     getWalletSummary(user.id),
     getAvailableTotal(user.id),
     getOffers({ userId: user.id, onlyAvailable: true, excludeDismissed: true, sort: "recommended", limit: 60 }),
@@ -38,6 +39,7 @@ export default async function DashboardPage() {
     }),
     getLevel(user.id),
     db.$count(bankTransactions, eq(bankTransactions.userId, user.id)),
+    getUserCodes(user.id),
   ]);
   const insights = statementLines > 0 ? (await analyze(user.id)).insights : [];
   const daily = dailyState(row ?? { dailyStreak: 0, lastDailyDate: null });
@@ -64,7 +66,7 @@ export default async function DashboardPage() {
             <p className="rounded-3xl border border-dashed border-border p-6 text-center text-sm text-muted-fg">
               Tady máš všechno hotovo. Mrkni do ostatních záložek nebo do{" "}
               <Link href="/nabidky" className="font-medium text-brand hover:underline">
-                všech nabídek
+                všech bonusů
               </Link>
               .
             </p>
@@ -77,7 +79,7 @@ export default async function DashboardPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
       <Suspense>
-        <FlashToast messages={{ welcome: `Vítej, ${firstName}! Začni první výzvou 🎉` }} />
+        <FlashToast messages={{ welcome: `Vítej, ${firstName}! Vyber si první bonus 🎉` }} />
       </Suspense>
 
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
@@ -106,7 +108,7 @@ export default async function DashboardPage() {
               <span className="inline-flex items-center gap-1.5">
                 <Hourglass className="size-3.5" /> Čeká na ověření: <strong className="text-on-night">{formatMoney(wallet.pending)}</strong>
               </span>
-              <span>Ještě můžeš získat: <strong className="text-action">{formatMoney(available.sum)}</strong></span>
+              <span>V bonusech můžeš získat: <strong className="text-action">{formatMoney(available.sum)}</strong></span>
             </div>
             <span className="relative ml-auto inline-flex h-11 items-center gap-2 rounded-full bg-action px-5 text-sm font-semibold text-action-fg">
               {wallet.balance >= MIN_PAYOUT ? "Vybrat na účet" : `Výběr od ${formatMoney(MIN_PAYOUT)}`} <ArrowRight className="size-4" />
@@ -156,13 +158,33 @@ export default async function DashboardPage() {
                         <span className="block truncate text-sm font-medium">{c.offer.title}</span>
                         <ClaimStatusBadge status={c.status} className="mt-1" />
                       </span>
-                      <span className="text-sm font-semibold text-money">+{formatMoney(c.reward)}</span>
+                      <span className="text-sm font-semibold text-money">+{formatMoney(c.reward + c.offer.serviceBonus)}</span>
                     </Link>
                   </li>
                 ))}
               </ul>
             </Card>
           )}
+
+          <Link
+            href="/moje-kody"
+            className="flex items-center gap-4 rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)] transition-colors hover:bg-muted/50"
+          >
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand">
+              <Ticket className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">
+                {myCodes.length ? `Sdílíš ${myCodes.length} ${myCodes.length === 1 ? "kód" : myCodes.length < 5 ? "kódy" : "kódů"}` : "Sdílej svoje kódy"}
+              </span>
+              <span className="block text-sm text-muted-fg">
+                {myCodes.length
+                  ? `Nováčci je dostali ${myCodes.reduce((s, c) => s + c.uses, 0)}× — bonusy ti posílá služba.`
+                  : "Máš účet s bonusem za doporučení? Přidej kód a vydělávej."}
+              </span>
+            </span>
+            <ArrowRight className="size-5 shrink-0 text-muted-fg" />
+          </Link>
 
           <Link
             href="/pozvi-pratele"

@@ -16,12 +16,17 @@ import { getCurrentUser } from "@/lib/auth";
 import { category, DIFFICULTY_LABEL } from "@/lib/constants";
 import { daysLeft, formatDate, formatDuration, formatMoney } from "@/lib/format";
 import { getOfferBySlug, getOffers, getUserClaim } from "@/lib/offers";
+import { countActiveCodes, getAssignedCode } from "@/lib/referrals";
+import { CopyField } from "@/components/common/copy-field";
+import { BonusBreakdown } from "@/components/referrals/bonus-breakdown";
+import { CommunityCode } from "@/components/referrals/community-code";
+import { MyCodeForm } from "@/components/referrals/my-code-form";
 
 export async function generateMetadata({ params }: PageProps<"/nabidky/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   const offer = await getOfferBySlug(slug);
   if (!offer) return { title: "Nabídka nenalezena" };
-  return { title: `${offer.title} — odměna ${formatMoney(offer.reward)}`, description: offer.summary };
+  return { title: `${offer.title} — bonus až ${formatMoney(offer.reward + offer.serviceBonus)}`, description: offer.summary };
 }
 
 export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">) {
@@ -36,6 +41,9 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
   const similar = (await getOffers({ userId: user?.id, category: offer.category, onlyAvailable: true, limit: 4 }))
     .filter((o) => o.id !== offer.id)
     .slice(0, 3);
+  const [assigned, availableCodes] = offer.allowCommunityCodes
+    ? await Promise.all([user ? getAssignedCode(offer.id, user.id) : Promise.resolve(null), countActiveCodes(offer.id)])
+    : [null, 0];
   const left = offer.endsAt ? daysLeft(offer.endsAt) : null;
   const status = claim?.status ?? null;
   const reward = claim?.reward ?? offer.reward;
@@ -43,7 +51,7 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <Link href="/nabidky" className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-muted-fg hover:text-fg">
-        <ArrowLeft className="size-4" /> Všechny nabídky
+        <ArrowLeft className="size-4" /> Všechny bonusy
       </Link>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_380px]">
@@ -78,7 +86,7 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
 
           {offer.steps.length > 0 && (
             <section className="mt-10">
-              <h2 className="text-xl font-semibold tracking-tight">Co pro odměnu udělat</h2>
+              <h2 className="text-xl font-semibold tracking-tight">Jak bonus získat</h2>
               <ol className="mt-4 flex flex-col gap-3">
                 {offer.steps.map((s, i) => (
                   <li key={i} className="flex gap-4 rounded-2xl border border-border bg-card p-4">
@@ -94,7 +102,7 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
 
           {offer.description && (
             <section className="mt-10">
-              <h2 className="text-xl font-semibold tracking-tight">O nabídce</h2>
+              <h2 className="text-xl font-semibold tracking-tight">O službě</h2>
               <p className="mt-3 leading-relaxed whitespace-pre-line text-fg/85">{offer.description}</p>
             </section>
           )}
@@ -102,7 +110,7 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
           {offer.terms && (
             <section className="mt-10 rounded-2xl bg-muted p-5">
               <h2 className="flex items-center gap-2 font-semibold">
-                <Info className="size-4" /> Podmínky odměny
+                <Info className="size-4" /> Podmínky bonusu
               </h2>
               <p className="mt-2 text-sm leading-relaxed whitespace-pre-line text-muted-fg">{offer.terms}</p>
             </section>
@@ -112,13 +120,28 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
         {/* Sticky reward card */}
         <div className="lg:sticky lg:top-24 lg:self-start">
           <Card className="overflow-hidden">
-            <div className="relative overflow-hidden bg-night px-6 py-6 text-white">
+            <div className="relative overflow-hidden bg-night px-6 py-6 text-on-night">
               <div className="absolute -top-12 -right-12 size-40 rounded-full bg-action opacity-30 blur-3xl" />
-              <p className="relative text-sm text-white/70">Tvoje odměna</p>
-              <p className="relative mt-1 text-5xl font-semibold tracking-tight">{formatMoney(reward)}</p>
-              <p className="relative mt-2 text-xs text-white/60">Skutečné peníze do peněženky, pak na tvůj účet</p>
+              <BonusBreakdown serviceBonus={offer.serviceBonus} reward={reward} partner={offer.partner.name} size="lg" className="relative" />
+              <p className="relative mt-3 text-xs text-on-night-2">
+                {offer.serviceBonus > 0 && (offer.serviceBonusNote ? `${offer.serviceBonusNote} ` : `Bonus ti pošle přímo ${offer.partner.name}. `)}
+                {reward > 0 && "Bonus od nás přistane v peněžence po ověření."}
+              </p>
             </div>
             <div className="flex flex-col gap-6 p-6">
+              {(offer.referralCode || offer.allowCommunityCodes) && (
+                <div className="flex flex-col gap-3">
+                  {offer.referralCode && (
+                    <div>
+                      <p className="mb-2 text-sm font-semibold">Při registraci zadej doporučovací kód</p>
+                      <CopyField value={offer.referralCode} label="Kopírovat" />
+                    </div>
+                  )}
+                  {offer.allowCommunityCodes && (
+                    <CommunityCode offerId={offer.id} initial={assigned} available={availableCodes} loggedIn={!!user} />
+                  )}
+                </div>
+              )}
               {status && (
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium">Stav</span>
@@ -126,18 +149,18 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
                 </div>
               )}
 
-              <ClaimTimeline
+              {reward > 0 && <ClaimTimeline
                 status={status}
                 startedAt={claim?.startedAt}
                 submittedAt={claim?.submittedAt}
                 decidedAt={claim?.decidedAt}
                 confirmDays={offer.confirmDays}
-              />
+              />}
 
               {!user ? (
                 <div className="flex flex-col gap-2">
                   <ButtonLink href={`/signup?next=${encodeURIComponent(`/nabidky/${offer.slug}`)}`} size="lg" className="w-full">
-                    Zaregistruj se a získej {formatMoney(offer.reward)}
+                    Zaregistruj se a získej bonus
                   </ButtonLink>
                   <p className="text-center text-xs text-muted-fg">
                     Už máš účet?{" "}
@@ -148,16 +171,20 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
                 </div>
               ) : status === null ? (
                 <div className="flex flex-col gap-2">
-                  <StartOfferButton offerId={offer.id} label={`Začít u ${offer.partner.name}`} />
+                  <StartOfferButton offerId={offer.id} label={`Otevřít ${offer.partner.name} s doporučením`} />
                   <p className="text-center text-xs text-muted-fg">
-                    Otevře se stránka partnera. Dokonči vše přes tento odkaz, jinak odměnu nemusíme dostat.
+                    Registraci dokonči přes tento odkaz{offer.referralCode ? " a se zadaným kódem" : ""}, jinak se doporučení nezapočítá.
                   </p>
                 </div>
               ) : status === "started" ? (
                 <div className="flex flex-col gap-4">
                   <div className="rounded-2xl bg-brand-soft/70 p-4 text-sm">
-                    <p className="font-medium">Máš u partnera hotovo?</p>
-                    <p className="mt-1 text-muted-fg">Až splníš všechny kroky, dej nám vědět a pošleme výzvu k ověření.</p>
+                    <p className="font-medium">Máš registraci hotovou?</p>
+                    <p className="mt-1 text-muted-fg">
+                      {reward > 0
+                        ? "Až splníš podmínky, dej nám vědět a po ověření ti pošleme bonus od nás."
+                        : "Dej nám vědět, ať víme, že doporučení funguje. Bonus ti pošle přímo služba."}
+                    </p>
                   </div>
                   <SubmitClaimForm offerId={offer.id} requiresProof={offer.requiresProof} />
                   <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
@@ -185,7 +212,10 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
                 <div className="flex flex-col gap-3">
                   <div className="rounded-2xl bg-brand-soft p-4 text-sm">
                     <p className="font-medium">Hotovo! 🎉</p>
-                    <p className="mt-1 text-muted-fg">Odměna {formatMoney(reward)} je ve tvé peněžence.</p>
+                    <p className="mt-1 text-muted-fg">
+                      {reward > 0 ? `Bonus ${formatMoney(reward)} od nás je ve tvé peněžence.` : "Registrace je potvrzená."}
+                      {offer.serviceBonus > 0 && ` Bonus od ${offer.partner.name} ti pošle služba.`}
+                    </p>
                   </div>
                   <ButtonLink href="/penezenka" variant="outline" className="w-full">
                     Do peněženky
@@ -204,12 +234,17 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
             </div>
           </Card>
           {expired && <p className="mt-3 text-center text-xs text-muted-fg">Tato nabídka už není aktivní.</p>}
+          {user && offer.allowCommunityCodes && (
+            <div className="mt-4 rounded-3xl border border-border bg-card p-5">
+              <MyCodeForm offerId={offer.id} compact />
+            </div>
+          )}
         </div>
       </div>
 
       {similar.length > 0 && (
         <section className="mt-16">
-          <h2 className="mb-5 text-xl font-semibold tracking-tight">Podobné nabídky</h2>
+          <h2 className="mb-5 text-xl font-semibold tracking-tight">Podobné bonusy</h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {similar.map((o) => (
               <OfferCard key={o.id} offer={o} />
@@ -219,7 +254,10 @@ export default async function OfferPage({ params }: PageProps<"/nabidky/[slug]">
       )}
 
       <p className="mt-10 text-center text-xs text-muted-fg">
-        Odměnu vyplácí FirstStep z provize, kterou nám platí partner. Za nabídku nic neplatíš.
+        {offer.reward > 0
+          ? `Bonus od služby posílá přímo ${offer.partner.name}, bonus od nás vyplácí FirstStep z provize od partnera.`
+          : `Bonus posílá přímo ${offer.partner.name} podle podmínek svého doporučovacího programu.`}{" "}
+        Za registraci nic neplatíš.
       </p>
     </div>
   );

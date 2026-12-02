@@ -1,5 +1,5 @@
-import { and, desc, eq, sql } from "drizzle-orm";
-import { Check, ClipboardCheck, ExternalLink, ImageIcon } from "lucide-react";
+import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
+import { Check, ChevronLeft, ChevronRight, ClipboardCheck, ExternalLink, ImageIcon, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { approveClaimAction } from "@/actions/admin";
@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { db } from "@/lib/db";
-import { claims, type ClaimStatus } from "@/lib/db/schema";
+import { claims, users, type ClaimStatus } from "@/lib/db/schema";
 import { formatDateTime, formatMoney, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +24,8 @@ const TABS: { id: ClaimStatus; label: string }[] = [
   { id: "rejected", label: "Zamítnuté" },
 ];
 
+const PAGE_SIZE = 50;
+
 export default async function AdminClaimsPage({ searchParams }: PageProps<"/admin/vyzvy">) {
   const sp = await searchParams;
   const tab = (TABS.find((t) => t.id === sp.stav)?.id ?? "submitted") as ClaimStatus;
@@ -33,10 +35,26 @@ export default async function AdminClaimsPage({ searchParams }: PageProps<"/admi
     .groupBy(claims.status);
   const countOf = (s: ClaimStatus) => counts.find((c) => c.status === s)?.n ?? 0;
 
+  const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 80) : "";
+  const page = Math.max(1, Number(sp.strana) || 1);
+  const userFilter = q
+    ? inArray(
+        claims.userId,
+        db
+          .select({ id: users.id })
+          .from(users)
+          .where(or(like(sql`lower(${users.name})`, `%${q.toLowerCase()}%`), like(sql`lower(${users.email})`, `%${q.toLowerCase()}%`))),
+      )
+    : undefined;
+  const where = and(eq(claims.status, tab), userFilter);
+  const total = q ? await db.$count(claims, where) : countOf(tab);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageHref = (n: number) => `/admin/vyzvy?stav=${tab}${q ? `&q=${encodeURIComponent(q)}` : ""}${n > 1 ? `&strana=${n}` : ""}`;
   const rows = await db.query.claims.findMany({
-    where: and(eq(claims.status, tab)),
+    where,
     orderBy: tab === "submitted" ? sql`${claims.submittedAt} asc` : desc(claims.startedAt),
-    limit: 100,
+    limit: PAGE_SIZE,
+    offset: (page - 1) * PAGE_SIZE,
     with: {
       user: { columns: { id: true, name: true, email: true, createdAt: true } },
       offer: { with: { partner: true } },
@@ -45,7 +63,7 @@ export default async function AdminClaimsPage({ searchParams }: PageProps<"/admi
 
   return (
     <>
-      <PageHeader title="Výzvy" description="Zkontroluj důkazy a potvrď odměny. Nejstarší jsou nahoře." />
+      <PageHeader title="Výzvy" description="Zkontroluj důkazy a potvrď registrace přes doporučení. Nejstarší jsou nahoře." />
       <div className="scrollbar-none mb-5 flex gap-1 overflow-x-auto rounded-full bg-muted p-1 text-sm sm:w-fit">
         {TABS.map((t) => (
           <Link
@@ -60,6 +78,16 @@ export default async function AdminClaimsPage({ searchParams }: PageProps<"/admi
           </Link>
         ))}
       </div>
+      <form action="/admin/vyzvy" className="relative mb-5 max-w-sm">
+        <input type="hidden" name="stav" value={tab} />
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-fg" />
+        <input
+          name="q"
+          defaultValue={q}
+          placeholder="Hledat uživatele (jméno, e-mail)…"
+          className="h-10 w-full rounded-full border border-border bg-card pr-4 pl-10 text-sm focus:border-brand focus:outline-none"
+        />
+      </form>
 
       {rows.length === 0 ? (
         <EmptyState icon={ClipboardCheck} title="Nic tu není" description={tab === "submitted" ? "Všechno máš vyřízené 🎉" : undefined} />
@@ -107,7 +135,10 @@ export default async function AdminClaimsPage({ searchParams }: PageProps<"/admi
                       </span>
                     </span>
                   )}
-                  <p className="text-xl font-semibold text-money">+{formatMoney(c.reward)}</p>
+                  <div className="text-right">
+                    <p className="text-xl font-semibold text-money">{c.reward > 0 ? `+${formatMoney(c.reward)}` : "—"}</p>
+                    <p className="text-xs text-muted-fg">{c.reward > 0 ? "od nás" : "jen bonus od služby"}</p>
+                  </div>
                 </div>
               </div>
               {(c.status === "submitted" || c.status === "started") && (
@@ -115,9 +146,9 @@ export default async function AdminClaimsPage({ searchParams }: PageProps<"/admi
                   <ActionButton
                     size="sm"
                     action={approveClaimAction.bind(null, c.id)}
-                    successMessage={`Schváleno, ${formatMoney(c.reward)} připsáno`}
+                    successMessage={c.reward > 0 ? `Schváleno, ${formatMoney(c.reward)} připsáno` : "Registrace potvrzena"}
                   >
-                    <Check /> Schválit a připsat {formatMoney(c.reward)}
+                    <Check /> {c.reward > 0 ? `Schválit a připsat ${formatMoney(c.reward)}` : "Potvrdit registraci"}
                   </ActionButton>
                   <RejectForm kind="claim" id={c.id} />
                 </div>
@@ -125,6 +156,23 @@ export default async function AdminClaimsPage({ searchParams }: PageProps<"/admi
             </Card>
           ))}
         </div>
+      )}
+      {pages > 1 && (
+        <nav className="mt-6 flex items-center justify-center gap-3 text-sm">
+          {page > 1 ? (
+            <Link href={pageHref(page - 1)} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 font-medium hover:bg-muted">
+              <ChevronLeft className="size-4" /> Předchozí
+            </Link>
+          ) : null}
+          <span className="text-muted-fg">
+            Strana {page} z {pages} · {total} celkem
+          </span>
+          {page < pages ? (
+            <Link href={pageHref(page + 1)} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 font-medium hover:bg-muted">
+              Další <ChevronRight className="size-4" />
+            </Link>
+          ) : null}
+        </nav>
       )}
     </>
   );

@@ -80,14 +80,22 @@ export const offers = sqliteTable(
     slug: text("slug").notNull().unique(),
     title: text("title").notNull(),
     category: text("category").notNull(),
-    // reward for the user in minor units (haléře): 150000 = 1 500 Kč
+    // bonus the service itself gives a newcomer who joins via referral (haléře)
+    serviceBonus: integer("service_bonus").notNull().default(0),
+    // how/when the service pays it, e.g. "na účet do 30 dnů"
+    serviceBonusNote: text("service_bonus_note").notNull().default(""),
+    // our extra bonus on top, paid to the wallet after verification (haléře); 0 = none
     reward: integer("reward").notNull(),
     summary: text("summary").notNull(),
     description: text("description").notNull().default(""),
     steps: text("steps", { mode: "json" }).$type<string[]>().notNull().default([]),
     terms: text("terms").notNull().default(""),
-    // partner / affiliate URL; "{click_id}" is replaced with the claim's tracking id
+    // referral / affiliate URL; "{click_id}" is replaced with the claim's tracking id
     url: text("url").notNull(),
+    // referral code to type in during sign-up (optional)
+    referralCode: text("referral_code"),
+    // let users share their own referral codes for this program
+    allowCommunityCodes: integer("allow_community_codes", { mode: "boolean" }).notNull().default(false),
     timeMinutes: integer("time_minutes").notNull().default(10),
     difficulty: text("difficulty").$type<OfferDifficulty>().notNull().default("easy"),
     // typical number of days until the partner confirms completion
@@ -194,6 +202,7 @@ export type NotificationType =
   | "referral_bonus"
   | "insight"
   | "new_offer"
+  | "code_used"
   | "welcome";
 
 export const notifications = sqliteTable(
@@ -212,6 +221,77 @@ export const notifications = sqliteTable(
   },
   (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
 );
+
+/* ------------------------------------------------------------------ */
+/* Community referral codes                                             */
+/* ------------------------------------------------------------------ */
+
+export type ReferralCodeStatus = "active" | "hidden";
+
+/** A user's own referral code/link for a program, shared with newcomers in rotation. */
+export const referralCodes = sqliteTable(
+  "referral_codes",
+  {
+    id: id(),
+    offerId: text("offer_id")
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    code: text("code"),
+    url: text("url"),
+    status: text("status").$type<ReferralCodeStatus>().notNull().default("active"),
+    reports: integer("reports").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("referral_codes_user_offer_uq").on(t.userId, t.offerId), index("referral_codes_offer_idx").on(t.offerId, t.status)],
+);
+
+/** Which community code a newcomer was given for a program (one per user and program). */
+export const referralCodeUses = sqliteTable(
+  "referral_code_uses",
+  {
+    offerId: text("offer_id")
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    codeId: text("code_id")
+      .notNull()
+      .references(() => referralCodes.id, { onDelete: "cascade" }),
+    reported: integer("reported", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("referral_code_uses_uq").on(t.offerId, t.userId), index("referral_code_uses_code_idx").on(t.codeId)],
+);
+
+/** Who reported which community code as not working (one report per person and code). */
+export const referralCodeReports = sqliteTable(
+  "referral_code_reports",
+  {
+    codeId: text("code_id")
+      .notNull()
+      .references(() => referralCodes.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("referral_code_reports_uq").on(t.codeId, t.userId), index("referral_code_reports_user_idx").on(t.userId)],
+);
+
+/** "Navrhni program": services with a referral bonus that aren't in the catalogue yet. */
+export const programSuggestions = sqliteTable("program_suggestions", {
+  id: id(),
+  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  url: text("url"),
+  bonus: text("bonus").notNull().default(""),
+  status: text("status").$type<"new" | "added" | "declined">().notNull().default("new"),
+  createdAt: createdAt(),
+});
 
 /* ------------------------------------------------------------------ */
 /* Offer dismissals ("Nezajímá mě")                                     */
@@ -276,6 +356,11 @@ export const offersRelations = relations(offers, ({ one, many }) => ({
 export const claimsRelations = relations(claims, ({ one }) => ({
   user: one(users, { fields: [claims.userId], references: [users.id] }),
   offer: one(offers, { fields: [claims.offerId], references: [offers.id] }),
+}));
+
+export const referralCodesRelations = relations(referralCodes, ({ one }) => ({
+  offer: one(offers, { fields: [referralCodes.offerId], references: [offers.id] }),
+  user: one(users, { fields: [referralCodes.userId], references: [users.id] }),
 }));
 
 export const transactionsRelations = relations(transactions, ({ one }) => ({

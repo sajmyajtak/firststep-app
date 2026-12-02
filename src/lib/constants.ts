@@ -2,7 +2,9 @@ export const APP_NAME = "FirstStep";
 
 export const CATEGORIES = [
   { id: "banks", label: "Banky a účty", short: "Banky", emoji: "🏦" },
-  { id: "invest", label: "Spoření a investice", short: "Investice", emoji: "📈" },
+  { id: "invest", label: "Investice a krypto", short: "Investice", emoji: "📈" },
+  { id: "mobility", label: "Doprava a jídlo", short: "Doprava", emoji: "🚕" },
+  { id: "travel", label: "Cestování", short: "Cestování", emoji: "✈️" },
   { id: "energy", label: "Energie", short: "Energie", emoji: "⚡" },
   { id: "telco", label: "Tarify a internet", short: "Tarify", emoji: "📱" },
   { id: "insurance", label: "Pojištění", short: "Pojištění", emoji: "🛡️" },
@@ -39,7 +41,7 @@ export const WALLET_ACTIVATION_BONUS = num(process.env.WALLET_ACTIVATION_BONUS_C
 
 /** The three ways the app helps: save money, protect yourself, earn rewards. */
 export const PILLARS = [
-  { id: "save", label: "Ušetřit", categories: ["energy", "telco"] },
+  { id: "save", label: "Ušetřit", categories: ["energy", "telco", "mobility", "travel"] },
   { id: "protect", label: "Chránit se", categories: ["insurance"] },
   { id: "earn", label: "Vydělat", categories: ["banks", "invest", "shopping", "apps"] },
 ] as const;

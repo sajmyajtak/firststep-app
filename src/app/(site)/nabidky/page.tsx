@@ -2,6 +2,7 @@ import { Search, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OfferCard } from "@/components/offers/offer-card";
+import { SuggestProgram } from "@/components/referrals/suggest-program";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getCurrentUser } from "@/lib/auth";
 import { CATEGORIES, category as categoryOf } from "@/lib/constants";
@@ -9,11 +10,11 @@ import { formatMoney } from "@/lib/format";
 import { getAvailableTotal, getOffers, type OfferSort } from "@/lib/offers";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Nabídky s odměnou" };
+export const metadata: Metadata = { title: "Bonusy za doporučení" };
 
 const SORTS: { id: OfferSort; label: string }[] = [
   { id: "recommended", label: "Doporučené" },
-  { id: "reward", label: "Nejvyšší odměna" },
+  { id: "reward", label: "Nejvyšší bonus" },
   { id: "fastest", label: "Nejrychlejší" },
   { id: "newest", label: "Nejnovější" },
 ];
@@ -54,11 +55,12 @@ export default async function OffersPage({ searchParams }: PageProps<"/nabidky">
       <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            {cat ? categoryOf(cat).label : "Nabídky s odměnou"}
+            {cat ? categoryOf(cat).label : "Bonusy za doporučení"}
           </h1>
           <p className="mt-2 text-muted-fg">
             {user ? "Ještě můžeš získat " : "Celkem můžeš získat "}
-            <strong className="text-money">{formatMoney(available.sum)}</strong> z {available.count} nabídek.
+            <strong className="text-money">{formatMoney(available.sum)}</strong> v bonusech z {available.count} programů — za
+            registraci přes doporučení.
           </p>
         </div>
         <form action="/nabidky" className="relative w-full lg:max-w-sm">
@@ -67,7 +69,7 @@ export default async function OffersPage({ searchParams }: PageProps<"/nabidky">
           <input
             name="q"
             defaultValue={q}
-            placeholder="Hledej banku, tarif, službu…"
+            placeholder="Hledej banku, aplikaci, službu…"
             className="h-12 w-full rounded-full border border-border bg-card pr-4 pl-11 text-sm shadow-[var(--shadow-soft)] focus:border-brand focus:ring-4 focus:ring-[color-mix(in_oklch,var(--brand)_18%,transparent)] focus:outline-none"
           />
         </form>
@@ -109,7 +111,7 @@ export default async function OffersPage({ searchParams }: PageProps<"/nabidky">
           <EmptyState
             icon={SearchX}
             title={q ? `Pro „${q}“ jsme nic nenašli` : hiddenDone ? "Všechno tady máš splněné 🎉" : "Zatím tu nic není"}
-            description={hiddenDone ? "Nové nabídky přidáváme pravidelně." : "Zkus jinou kategorii nebo výraz."}
+            description={hiddenDone ? "Nové programy přidáváme pravidelně." : "Zkus jinou kategorii, nebo nám službu navrhni níže."}
           />
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -120,12 +122,16 @@ export default async function OffersPage({ searchParams }: PageProps<"/nabidky">
         )}
         {hiddenDone > 0 && (
           <p className="mt-6 text-center text-sm text-muted-fg">
-            {hiddenDone} splněných nabídek skryto ·{" "}
+            {hiddenDone} splněných programů skryto ·{" "}
             <Link href={href({ vse: "1" })} className="font-medium text-brand hover:underline">
               Zobrazit vše
             </Link>
           </p>
         )}
+      </div>
+
+      <div className="mt-14">
+        <SuggestProgram />
       </div>
     </div>
   );

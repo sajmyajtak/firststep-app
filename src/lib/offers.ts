@@ -10,6 +10,10 @@ export type OfferCard = {
   summary: string;
   category: string;
   reward: number;
+  serviceBonus: number;
+  serviceBonusNote: string;
+  hasReferralCode: boolean;
+  allowCommunityCodes: boolean;
   timeMinutes: number;
   difficulty: OfferDifficulty;
   confirmDays: number;
@@ -69,12 +73,12 @@ export async function getOffers(opts: {
 
   const order =
     opts.sort === "reward"
-      ? [desc(offers.reward)]
+      ? [desc(sql`${offers.reward} + ${offers.serviceBonus}`)]
       : opts.sort === "fastest"
         ? [asc(offers.timeMinutes), desc(offers.reward)]
         : opts.sort === "newest"
           ? [desc(offers.createdAt)]
-          : [desc(offers.isFeatured), desc(offers.reward)];
+          : [desc(offers.isFeatured), desc(sql`${offers.reward} + ${offers.serviceBonus}`)];
 
   const rows = await db
     .select({
@@ -98,6 +102,10 @@ export async function getOffers(opts: {
     summary: o.summary,
     category: o.category,
     reward: o.reward,
+    serviceBonus: o.serviceBonus,
+    serviceBonusNote: o.serviceBonusNote,
+    hasReferralCode: !!o.referralCode,
+    allowCommunityCodes: o.allowCommunityCodes,
     timeMinutes: o.timeMinutes,
     difficulty: o.difficulty,
     confirmDays: o.confirmDays,
@@ -137,7 +145,7 @@ export async function getUserClaims(userId: string) {
   });
 }
 
-/** Total reward the user can still earn from active offers they haven't started. */
+/** Total bonus (from the services plus ours) the user can still get from offers they haven't started. */
 export async function getAvailableTotal(userId?: string | null) {
   const where: (SQL | undefined)[] = [activeOfferWhere()];
   if (userId) {
@@ -147,7 +155,7 @@ export async function getAvailableTotal(userId?: string | null) {
   }
   const [row] = await db
     .select({
-      sum: sql<number>`coalesce(sum(${offers.reward}), 0)`.mapWith(Number),
+      sum: sql<number>`coalesce(sum(${offers.reward} + ${offers.serviceBonus}), 0)`.mapWith(Number),
       count: sql<number>`count(*)`.mapWith(Number),
     })
     .from(offers)

@@ -18,11 +18,11 @@ const dmSans = localFont({
 
 export const metadata: Metadata = {
   title: {
-    default: "FirstStep — sbírej odměny za první kroky",
+    default: "FirstStep — bonusy za registraci přes doporučení",
     template: "%s · FirstStep",
   },
   description:
-    "Založ si účet v bance, změň tarif nebo dodavatele energie a dostaň za to skutečné peníze. Všechny odměny přehledně na jednom místě.",
+    "Založ si účet v bance, aplikaci nebo službě přes doporučení a vezmi si bonus. Všechny programy „doporuč a získej“ s platnými kódy na jednom místě.",
 };
 
 export const viewport: Viewport = {

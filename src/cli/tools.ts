@@ -28,6 +28,7 @@ import {
   validAccount,
   type Result,
 } from "../lib/admin";
+import { assignCode, listCodes, listSuggestions, saveUserCode, setCodeStatus, setSuggestionStatus } from "../lib/referrals";
 import { CATEGORIES, DAILY_BONUS_SCHEDULE, MIN_PAYOUT, REFERRAL_BONUS } from "../lib/constants";
 import { client, db } from "../lib/db";
 import { partners, payouts, users } from "../lib/db/schema";
@@ -102,7 +103,11 @@ function offerOut(o: Awaited<ReturnType<typeof getOffers>>[number]) {
     title: o.title,
     partner: o.partner.name,
     category: o.category,
+    total_bonus_czk: czk(o.reward + o.serviceBonus),
+    service_bonus_czk: czk(o.serviceBonus),
     reward_czk: czk(o.reward),
+    has_referral_code: o.hasReferralCode,
+    community_codes: o.allowCommunityCodes,
     time_minutes: o.timeMinutes,
     difficulty: o.difficulty,
     confirm_days: o.confirmDays,
@@ -116,9 +121,13 @@ function offerOut(o: Awaited<ReturnType<typeof getOffers>>[number]) {
 const offerFields = {
   title: z.string().describe("Název nabídky, např. „Založ si účet a 5× zaplať kartou“"),
   category: z.enum(categoryIds).describe(`Kategorie: ${categoryIds.join(", ")}`),
-  reward_czk: z.number().describe("Odměna pro uživatele v Kč"),
+  reward_czk: z.number().describe("Bonus od nás v Kč, který přistane v peněžence (0 = žádný)"),
+  service_bonus_czk: z.number().optional().describe("Bonus, který nováčkovi dá sama banka/služba za registraci přes doporučení, v Kč"),
+  service_bonus_note: z.string().optional().describe("Jak a kdy služba svůj bonus vyplácí (max. 120 znaků)"),
+  referral_code: z.string().optional().describe("Oficiální doporučovací kód, který uživatel zadá při registraci (prázdné = žádný)"),
+  allow_community_codes: z.boolean().optional().describe("Povolit uživatelům sdílet vlastní doporučovací kódy (rotují se mezi nováčky)"),
   summary: z.string().describe("Krátký popis na kartu (10–200 znaků)"),
-  url: z.string().describe("Odkaz na partnera; {click_id} se nahradí ID kliknutí pro postback"),
+  url: z.string().describe("Odkaz s doporučením (referral/affiliate); {click_id} se nahradí ID kliknutí pro postback"),
   steps: z.string().optional().describe("Kroky ke splnění, oddělené novým řádkem nebo znakem |"),
   description: z.string().optional().describe("Delší popis nabídky"),
   terms: z.string().optional().describe("Podmínky odměny"),
@@ -218,7 +227,7 @@ export const TOOLS: ToolDef[] = [
     name: "offers_list",
     group: "offers",
     title: "Seznam nabídek",
-    description: "Nabídky s odměnou. Filtr podle kategorie a textu, řazení.",
+    description: "Doporučovací programy (bonus od služby + od nás). Filtr podle kategorie a textu, řazení.",
     input: {
       category: z.enum(categoryIds).optional().describe("Kategorie"),
       q: z.string().optional().describe("Hledaný text (název, popis, partner)"),
@@ -250,6 +259,8 @@ export const TOOLS: ToolDef[] = [
       return {
         ...o,
         reward_czk: czk(o.reward),
+        service_bonus_czk: czk(o.serviceBonus),
+        total_bonus_czk: czk(o.reward + o.serviceBonus),
         partner: { id: o.partner.id, name: o.partner.name },
         endsAt: iso(o.endsAt),
         createdAt: iso(o.createdAt),
@@ -260,7 +271,7 @@ export const TOOLS: ToolDef[] = [
     name: "offer_create",
     group: "offers",
     title: "Vytvořit nabídku",
-    description: "Přidá novou nabídku k partnerovi.",
+    description: "Přidá nový doporučovací program (nabídku) k partnerovi: bonus od služby, bonus od nás, kód a odkaz s doporučením.",
     input: { partner: z.string().describe("Název nebo id partnera"), ...offerFields },
     run: async (a) => {
       const p = await partnerOrThrow(a.partner);
@@ -271,6 +282,10 @@ export const TOOLS: ToolDef[] = [
           slug: a.slug ?? "",
           category: a.category,
           reward: a.reward_czk,
+          serviceBonus: a.service_bonus_czk ?? 0,
+          serviceBonusNote: a.service_bonus_note ?? "",
+          referralCode: a.referral_code ?? "",
+          allowCommunityCodes: a.allow_community_codes ?? false,
           summary: a.summary,
           description: a.description ?? "",
           steps: splitSteps(a.steps),
@@ -308,6 +323,10 @@ export const TOOLS: ToolDef[] = [
           slug: a.slug ?? o.slug,
           category: a.category ?? o.category,
           reward: a.reward_czk ?? o.reward / 100,
+          serviceBonus: a.service_bonus_czk ?? o.serviceBonus / 100,
+          serviceBonusNote: a.service_bonus_note ?? o.serviceBonusNote,
+          referralCode: a.referral_code ?? o.referralCode ?? "",
+          allowCommunityCodes: a.allow_community_codes ?? o.allowCommunityCodes,
           summary: a.summary ?? o.summary,
           description: a.description ?? o.description,
           steps: a.steps !== undefined ? splitSteps(a.steps) : o.steps,
@@ -763,6 +782,105 @@ export const TOOLS: ToolDef[] = [
       return { ok: true, bonus_czk: czk(res.bonus) };
     },
   },
+  {
+    name: "codes_list",
+    group: "referrals",
+    title: "Kódy od komunity",
+    description: "Doporučovací kódy, které sdílí uživatelé (nejvíc nahlášené nahoře).",
+    input: {
+      status: z.enum(["active", "hidden"]).optional().describe("Filtr: active = v rotaci, hidden = skryté"),
+      offer: z.string().optional().describe("Jen kódy k tomuto programu (slug nebo id)"),
+      limit: z.number().int().optional().describe("Max. počet (výchozí 200)"),
+    },
+    readOnly: true,
+    run: async (a) => {
+      const offerId = a.offer ? (await offerOrThrow(a.offer)).id : null;
+      const list = (await listCodes({ status: a.status, limit: a.limit })).filter((c) => !offerId || c.offerId === offerId);
+      return {
+        count: list.length,
+        codes: list.map((c) => ({
+          id: c.id,
+          offer: c.offer.slug,
+          code: c.code,
+          url: c.url,
+          user: c.user.email,
+          status: c.status,
+          reports: c.reports,
+          created_at: iso(c.createdAt),
+        })),
+      };
+    },
+  },
+  {
+    name: "code_add",
+    group: "referrals",
+    title: "Přidat kód uživatele",
+    description: "Uloží (nebo přepíše) doporučovací kód či odkaz, který uživatel sdílí u programu s povolenými kódy od komunity.",
+    input: {
+      user: z.string().describe("E-mail nebo id uživatele"),
+      offer: z.string().describe("Slug nebo id programu"),
+      code: z.string().optional().describe("Doporučovací kód"),
+      url: z.string().optional().describe("Doporučovací odkaz (https://…)"),
+    },
+    run: async (a) => {
+      const u = await userOrThrow(a.user);
+      const o = await offerOrThrow(a.offer);
+      const res = await saveUserCode(u.id, o.id, { code: a.code, url: a.url });
+      if (!res.ok) throw new ToolError(res.error);
+      return { ok: true };
+    },
+  },
+  {
+    name: "code_assign",
+    group: "referrals",
+    title: "Přidělit kód nováčkovi",
+    description: "Vrátí kód od komunity, který uživatel u programu dostal; poprvé ho přidělí v rotaci (nejméně použitý) a upozorní majitele kódu.",
+    input: { user: z.string().describe("E-mail nebo id uživatele"), offer: z.string().describe("Slug nebo id programu") },
+    run: async (a) => {
+      const u = await userOrThrow(a.user);
+      const o = await offerOrThrow(a.offer);
+      if (!o.allowCommunityCodes) throw new ToolError("U tohoto programu se kódy od komunity nesdílejí");
+      const code = await assignCode(o.id, u.id);
+      return code ? { ok: true, code } : { ok: false, message: "Žádný volný kód od komunity" };
+    },
+  },
+  {
+    name: "code_set_status",
+    group: "referrals",
+    title: "Skrýt / obnovit kód",
+    description: "Skryje kód z rotace, nebo ho vrátí zpět (nahlášení se vynulují).",
+    input: { code_id: z.string().describe("Id kódu (z codes_list)"), status: z.enum(["active", "hidden"]) },
+    run: async (a) => {
+      if (!(await setCodeStatus(a.code_id, a.status))) throw new ToolError(`Kód „${a.code_id}“ neexistuje`);
+      return { ok: true };
+    },
+  },
+  {
+    name: "suggestions_list",
+    group: "referrals",
+    title: "Návrhy programů",
+    description: "Služby s bonusem za doporučení, které navrhli uživatelé.",
+    input: { status: z.enum(["new", "added", "declined"]).optional().describe("Filtr podle stavu") },
+    readOnly: true,
+    run: async (a) => {
+      const list = await listSuggestions(a.status);
+      return {
+        count: list.length,
+        suggestions: list.map((x) => ({ id: x.id, name: x.name, url: x.url, bonus: x.bonus, status: x.status, created_at: iso(x.createdAt) })),
+      };
+    },
+  },
+  {
+    name: "suggestion_set_status",
+    group: "referrals",
+    title: "Vyřídit návrh programu",
+    description: "Označí návrh jako přidaný do katalogu nebo zamítnutý.",
+    input: { id: z.string().describe("Id návrhu"), status: z.enum(["new", "added", "declined"]) },
+    run: async (a) => {
+      await setSuggestionStatus(a.id, a.status);
+      return { ok: true };
+    },
+  },
 ];
 
 export function findTool(name: string) {
@@ -772,7 +890,8 @@ export function findTool(name: string) {
 
 export const GROUP_LABEL: Record<string, string> = {
   system: "Systém",
-  offers: "Nabídky",
+  offers: "Nabídky (doporučovací programy)",
+  referrals: "Kódy od komunity a návrhy",
   partners: "Partneři",
   claims: "Výzvy",
   payouts: "Výběry",

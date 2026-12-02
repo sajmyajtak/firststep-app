@@ -59,7 +59,7 @@ export default async function AdminOffersPage() {
               <thead className="border-b border-border bg-bg-subtle text-left text-xs text-muted-fg">
                 <tr>
                   <th className="px-5 py-3 font-medium">Nabídka</th>
-                  <th className="px-5 py-3 text-right font-medium">Odměna</th>
+                  <th className="px-5 py-3 text-right font-medium">Bonus</th>
                   <th className="px-5 py-3 text-right font-medium">Zahájeno</th>
                   <th className="px-5 py-3 text-right font-medium">Čeká</th>
                   <th className="px-5 py-3 text-right font-medium">Schváleno</th>
@@ -87,7 +87,10 @@ export default async function AdminOffersPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-right font-semibold whitespace-nowrap text-money">{formatMoney(o.reward)}</td>
+                      <td className="px-5 py-3 text-right whitespace-nowrap">
+                        <span className="font-semibold text-money">{formatMoney(o.reward + o.serviceBonus)}</span>
+                        <span className="block text-xs text-muted-fg">{o.reward > 0 ? `od nás ${formatMoney(o.reward)}` : "jen od služby"}</span>
+                      </td>
                       <td className="px-5 py-3 text-right tabular-nums">{started}</td>
                       <td className="px-5 py-3 text-right tabular-nums">{submitted || 0}</td>
                       <td className="px-5 py-3 text-right font-medium tabular-nums">{approved || 0}</td>

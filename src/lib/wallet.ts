@@ -70,6 +70,7 @@ export async function approveClaim(claimId: string, adminNote?: string | null) {
         submittedAt: claim.submittedAt ?? new Date(),
       })
       .where(eq(claims.id, claim.id));
+    if (claim.reward <= 0) return; // the service pays its own bonus; nothing from us
     await tx
       .insert(transactions)
       .values({
@@ -84,9 +85,15 @@ export async function approveClaim(claimId: string, adminNote?: string | null) {
 
   await notify(claim.userId, {
     type: "claim_approved",
-    title: `Odměna ${formatMoney(claim.reward)} je ve tvé peněžence 🎉`,
-    body: `Výzva „${claim.offer.title}“ byla ověřena.`,
-    href: "/penezenka",
+    title:
+      claim.reward > 0
+        ? `Bonus ${formatMoney(claim.reward)} od nás je ve tvé peněžence 🎉`
+        : `Registrace „${claim.offer.title}“ je potvrzená 🎉`,
+    body:
+      claim.offer.serviceBonus > 0
+        ? `Bonus od služby (${formatMoney(claim.offer.serviceBonus)}) ti pošle přímo ${claim.offer.partner.name}.`
+        : `Výzva „${claim.offer.title}“ byla ověřena.`,
+    href: claim.reward > 0 ? "/penezenka" : `/nabidky/${claim.offer.slug}`,
   });
   await payReferralBonus(claim.userId);
   return { ok: true };

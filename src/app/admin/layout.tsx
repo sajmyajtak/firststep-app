@@ -4,13 +4,14 @@ import { AdminNav } from "@/components/admin/admin-nav";
 import { SiteHeader } from "@/components/layout/site-header";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { claims, payouts } from "@/lib/db/schema";
+import { claims, payouts, programSuggestions } from "@/lib/db/schema";
 
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   await requireAdmin();
-  const [pendingClaims, pendingPayouts] = await Promise.all([
+  const [pendingClaims, pendingPayouts, newSuggestions] = await Promise.all([
     db.$count(claims, eq(claims.status, "submitted")),
     db.$count(payouts, eq(payouts.status, "requested")),
+    db.$count(programSuggestions, eq(programSuggestions.status, "new")),
   ]);
   return (
     <>
@@ -20,7 +21,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           <p className="mb-3 hidden items-center gap-2 px-3 text-xs font-semibold tracking-wide text-muted-fg uppercase lg:flex">
             <Shield className="size-3.5" /> Administrace
           </p>
-          <AdminNav pendingClaims={pendingClaims} pendingPayouts={pendingPayouts} />
+          <AdminNav pendingClaims={pendingClaims} pendingPayouts={pendingPayouts} newSuggestions={newSuggestions} />
         </aside>
         <div className="min-w-0 flex-1 lg:py-8">{children}</div>
       </div>

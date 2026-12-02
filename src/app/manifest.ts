@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "FirstStep — odměny za první kroky",
+    name: "FirstStep — bonusy za doporučení",
     short_name: "FirstStep",
-    description: "Sbírej skutečné peníze za nový účet, levnější tarif nebo lepší pojištění.",
+    description: "Bonusy za registraci přes doporučení — banky, investice, aplikace a další služby.",
     start_url: "/prehled",
     display: "standalone",
     background_color: "#0f2f2a",

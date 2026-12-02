@@ -48,12 +48,15 @@ export async function SiteHeader({ tone = "light" }: { tone?: "light" | "night" 
               </NavLink>
             )}
             <NavLink href="/nabidky" className={navCls} activeClassName={active}>
-              Nabídky
+              Bonusy
             </NavLink>
             {user ? (
               <>
                 <NavLink href="/moje-vyzvy" className={navCls} activeClassName={active}>
                   Moje výzvy
+                </NavLink>
+                <NavLink href="/moje-kody" className={navCls} activeClassName={active}>
+                  Moje kódy
                 </NavLink>
                 <NavLink href="/propojit" className={navCls} activeClassName={active}>
                   Moje platby
@@ -120,7 +123,7 @@ export async function SiteHeader({ tone = "light" }: { tone?: "light" | "night" 
           <div className="mx-auto grid h-16 max-w-md grid-cols-5">
             {[
               { href: "/prehled", label: "Přehled", icon: LayoutGrid },
-              { href: "/nabidky", label: "Nabídky", icon: Gift },
+              { href: "/nabidky", label: "Bonusy", icon: Gift },
               { href: "/zpravy", label: "Zprávy", icon: MessageSquare, count: unread },
               { href: "/pozvi-pratele", label: "Pozvánky", icon: Users },
               { href: "/penezenka", label: "Peněženka", icon: Wallet },

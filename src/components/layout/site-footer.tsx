@@ -3,7 +3,7 @@ import { Logo } from "./logo";
 
 export function SiteFooter() {
   const col = [
-    { h: "Aplikace", l: [["/nabidky", "Nabídky s odměnou"], ["/propojit", "Moje platby"], ["/pozvi-pratele", "Pozvat kamaráda"], ["/penezenka", "Peněženka"]] },
+    { h: "Aplikace", l: [["/nabidky", "Bonusy za doporučení"], ["/moje-kody", "Moje kódy"], ["/pozvi-pratele", "Pozvat kamaráda"], ["/penezenka", "Peněženka"]] },
     { h: "Podpora", l: [["/podpora", "Centrum podpory"], ["/podpora#jak-na-to", "Jak na to"], ["/podpora#faq", "Časté otázky"], ["/podpora#kontakt", "Kontakt"]] },
     { h: "Pro firmy", l: [["/podpora#partneri", "Staňte se partnerem"], ["/podpora#postback", "Napojení (postback)"]] },
   ] as const;
@@ -12,8 +12,8 @@ export function SiteFooter() {
       <div className="mx-auto grid grid-cols-1 max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
         <div>
           <Logo />
-          <p className="mt-4 font-semibold">Odměny za první kroky.</p>
-          <p className="mt-1 max-w-xs text-sm text-on-night-2">Hlídám tvoje výdaje, hledám lepší nabídky a posílám odměny.</p>
+          <p className="mt-4 font-semibold">Bonusy za doporučení.</p>
+          <p className="mt-1 max-w-xs text-sm text-on-night-2">Banky, aplikace a služby s bonusem za registraci přes doporučení na jednom místě.</p>
         </div>
         {col.map((c) => (
           <div key={c.h}>
@@ -32,7 +32,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-xs text-on-night-2 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>© {new Date().getFullYear()} FirstStep. Používání je zdarma, odměny platí partneři.</p>
+          <p>© {new Date().getFullYear()} FirstStep. Používání je zdarma, bonusy platí banky a služby.</p>
           <div className="flex gap-5">
             <Link href="/podminky" className="hover:text-on-night">
               Podmínky

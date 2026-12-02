@@ -23,7 +23,8 @@ export function OfferForm({ partners, offer }: { partners: Partner[]; offer?: Of
   const fe = state?.fieldErrors;
   const [partnerId, setPartnerId] = useState(offer?.partnerId ?? partners[0]?.id ?? "");
   const [title, setTitle] = useState(offer?.title ?? "");
-  const [reward, setReward] = useState(offer ? String(offer.reward / 100) : "500");
+  const [reward, setReward] = useState(offer ? String(offer.reward / 100) : "0");
+  const [serviceBonus, setServiceBonus] = useState(offer ? String(offer.serviceBonus / 100) : "1000");
   const [endsAt, setEndsAt] = useState(offer?.endsAt ? toLocalInput(offer.endsAt) : "");
   const partner = partners.find((p) => p.id === partnerId);
 
@@ -64,9 +65,9 @@ export function OfferForm({ partners, offer }: { partners: Partner[]; offer?: Of
               <Field label="Adresa (slug)" error={fe?.slug} hint="Nech prázdné pro automatické vytvoření z názvu.">
                 <Input name="slug" defaultValue={offer?.slug ?? ""} placeholder="zalozeni-uctu-plus" />
               </Field>
-              <Field label="Odměna pro uživatele" error={fe?.reward}>
+              <Field label="Bonus od nás" error={fe?.reward} hint="0 = jen bonus od služby">
                 <div className="relative">
-                  <Input name="reward" type="number" min={1} step="1" value={reward} onChange={(e) => setReward(e.target.value)} className="pr-12" required />
+                  <Input name="reward" type="number" min={0} step="1" value={reward} onChange={(e) => setReward(e.target.value)} className="pr-12" required />
                   <span className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-sm text-muted-fg">Kč</span>
                 </div>
               </Field>
@@ -74,6 +75,45 @@ export function OfferForm({ partners, offer }: { partners: Partner[]; offer?: Of
             <Field label="Krátký popis" error={fe?.summary} hint="Zobrazí se na kartě nabídky (max. 200 znaků).">
               <Input name="summary" defaultValue={offer?.summary} maxLength={200} required />
             </Field>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Doporučovací program</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-5">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-[200px_1fr]">
+              <Field label="Bonus od služby" error={fe?.serviceBonus} hint="Kolik nováček dostane od banky/služby">
+                <div className="relative">
+                  <Input
+                    name="serviceBonus"
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={serviceBonus}
+                    onChange={(e) => setServiceBonus(e.target.value)}
+                    className="pr-12"
+                  />
+                  <span className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-sm text-muted-fg">Kč</span>
+                </div>
+              </Field>
+              <Field label="Jak bonus od služby vyplácí" error={fe?.serviceBonusNote} hint="Např. „Připíše banka na účet do 30 dnů po 3 platbách kartou.“">
+                <Input name="serviceBonusNote" defaultValue={offer?.serviceBonusNote ?? ""} maxLength={120} />
+              </Field>
+            </div>
+            <Field label="Doporučovací kód (nepovinné)" error={fe?.referralCode} hint="Uživatel ho zadá při registraci. Odkaz s doporučením patří do pole Odkaz níže.">
+              <Input name="referralCode" defaultValue={offer?.referralCode ?? ""} placeholder="FIRSTSTEP500" className="max-w-72 font-mono" />
+            </Field>
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-muted/60 p-4">
+              <span>
+                <span className="block text-sm font-medium">Kódy od komunity</span>
+                <span className="block text-xs text-muted-fg">
+                  Uživatelé můžou sdílet vlastní kódy a nováčci je dostanou po řadě. Zapni jen tam, kde to podmínky služby dovolují.
+                </span>
+              </span>
+              <input type="checkbox" name="allowCommunityCodes" defaultChecked={offer?.allowCommunityCodes ?? false} className="size-5 shrink-0 accent-[var(--brand)]" />
+            </label>
           </CardContent>
         </Card>
 
@@ -105,9 +145,9 @@ export function OfferForm({ partners, offer }: { partners: Partner[]; offer?: Of
           </CardHeader>
           <CardContent className="flex flex-col gap-5">
             <Field
-              label="Odkaz na partnera"
+              label="Odkaz s doporučením"
               error={fe?.url}
-              hint="Affiliate odkaz. Text {click_id} se nahradí unikátním ID kliknutí, které partner vrátí v postbacku."
+              hint="Doporučovací nebo affiliate odkaz. Text {click_id} se nahradí unikátním ID kliknutí, které partner vrátí v postbacku."
             >
               <Input name="url" type="url" defaultValue={offer?.url} placeholder="https://partner.cz/registrace?subid={click_id}" required />
             </Field>
@@ -160,7 +200,11 @@ export function OfferForm({ partners, offer }: { partners: Partner[]; offer?: Of
               </div>
             </div>
             <p className="mt-4 text-2xl font-semibold text-money">
-              +{new Intl.NumberFormat("cs-CZ").format(Number(reward) || 0)} Kč
+              až {new Intl.NumberFormat("cs-CZ").format((Number(reward) || 0) + (Number(serviceBonus) || 0))} Kč
+            </p>
+            <p className="mt-1 text-xs text-muted-fg">
+              {new Intl.NumberFormat("cs-CZ").format(Number(serviceBonus) || 0)} Kč od {partner.name}
+              {Number(reward) > 0 && ` + ${new Intl.NumberFormat("cs-CZ").format(Number(reward))} Kč od nás`}
             </p>
           </Card>
         )}

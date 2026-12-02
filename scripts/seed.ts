@@ -8,8 +8,10 @@
  *   demo@firststep.cz   – user with rewards, pending claims and history
  *   admin@firststep.cz  – administrator
  *
- * All partners below are fictional. Replace them with real partners and
- * affiliate links in the admin before going live.
+ * Every offer is a referral program: the service pays the newcomer its own
+ * "doporuč a získej" bonus (serviceBonus) and we may add ours on top (reward).
+ * All partners below are fictional. Replace them with real programs, referral
+ * codes and links in the admin before going live.
  */
 import "dotenv/config";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -131,7 +133,7 @@ for (const [i, accent] of proofColors.entries()) {
 /* ------------------------------------------------------------------ */
 /* Wipe                                                                 */
 /* ------------------------------------------------------------------ */
-for (const t of [s.bankTransactions, s.offerDismissals, s.notifications, s.transactions, s.payouts, s.claims, s.offers, s.partners, s.sessions, s.users]) {
+for (const t of [s.referralCodeReports, s.referralCodeUses, s.referralCodes, s.programSuggestions, s.bankTransactions, s.offerDismissals, s.notifications, s.transactions, s.payouts, s.claims, s.offers, s.partners, s.sessions, s.users]) {
   await db.delete(t);
 }
 const passwordHash = await bcrypt.hash("heslo1234", 10);
@@ -146,7 +148,11 @@ type SeedOffer = {
   slug: string;
   title: string;
   category: string;
-  reward: number;
+  reward: number; // our bonus on top (0 = none)
+  serviceBonus?: number; // what the service itself gives the newcomer
+  bonusNote?: string;
+  code?: string; // official referral code entered at sign-up
+  community?: boolean; // users may share their own codes
   summary: string;
   description: string;
   steps: string[];
@@ -471,7 +477,178 @@ const OFFERS: SeedOffer[] = [
     confirmDays: 21,
     popularity: 0.4,
   },
+  {
+    partner: "Puls",
+    color: "#111827",
+    website: "https://example.com/puls",
+    slug: "puls-karta-zdarma",
+    title: "Založ si Puls a objednej kartu zdarma",
+    category: "banks",
+    reward: 300,
+    serviceBonus: 400,
+    bonusNote: "Puls připíše bonus do aplikace po 3 platbách kartou.",
+    community: true,
+    summary: "Mobilní účet s kartou zdarma a platbami v cizích měnách bez přirážky.",
+    description: "Puls je mobilní účet s multiměnovými kapsami, virtuálními kartami a spořením na zaokrouhlování.",
+    steps: ["Otevři Puls přes doporučovací odkaz nebo zadej kód.", "Ověř totožnost dokladem v aplikaci.", "Objednej kartu a zaplať s ní alespoň 3×."],
+    terms: "Bonus od Pulsu dostane jen nový klient, který se zaregistruje přes doporučení. Platby musí proběhnout do 30 dnů.",
+    time: 8,
+    difficulty: "easy",
+    confirmDays: 30,
+    featured: true,
+    popularity: 1.1,
+  },
+  {
+    partner: "Brokee",
+    color: "#0d9488",
+    website: "https://example.com/brokee",
+    slug: "brokee-akcie-zdarma",
+    title: "Akcie zdarma za otevření účtu v Brokee",
+    category: "invest",
+    reward: 0,
+    serviceBonus: 1000,
+    bonusNote: "Brokee ti po prvním vkladu pošle náhodnou akcii v hodnotě až 1 000 Kč.",
+    community: true,
+    summary: "Broker bez poplatků za nákup. Za registraci přes doporučení dostaneš akcii zdarma.",
+    description: "Brokee nabízí akcie a ETF z amerických a evropských burz bez poplatků za obchod do 100 000 Kč měsíčně.",
+    steps: ["Zaregistruj se přes doporučovací odkaz.", "Ověř totožnost.", "Vlož na účet alespoň 500 Kč."],
+    terms: "Hodnota akcie se losuje, většina akcií má hodnotu 100–300 Kč. Investování je spojeno s rizikem.",
+    time: 15,
+    difficulty: "medium",
+    confirmDays: 21,
+    popularity: 0.7,
+  },
+  {
+    partner: "Kryptoport",
+    color: "#f59e0b",
+    website: "https://example.com/kryptoport",
+    slug: "kryptoport-prvni-obchod",
+    title: "Kup krypto za 2 500 Kč na Kryptoportu",
+    category: "invest",
+    reward: 250,
+    serviceBonus: 250,
+    bonusNote: "Kryptoport připíše bonus v bitcoinu po prvním obchodu.",
+    code: "FSTEP250",
+    community: true,
+    summary: "Česká směnárna kryptoměn. Bonus od směnárny i od nás po prvním nákupu.",
+    description: "Kryptoport umožňuje nákup bitcoinu a dalších kryptoměn bankovním převodem i kartou.",
+    steps: ["Zaregistruj se a zadej doporučovací kód.", "Ověř totožnost.", "Nakup kryptoměny za alespoň 2 500 Kč."],
+    terms: "Pro nové uživatele starší 18 let. Kryptoměny jsou vysoce rizikové aktivum.",
+    time: 20,
+    difficulty: "medium",
+    confirmDays: 30,
+    popularity: 0.5,
+  },
+  {
+    partner: "Jízdo",
+    color: "#22c55e",
+    website: "https://example.com/jizdo",
+    slug: "jizdo-prvni-jizda",
+    title: "Sleva na první jízdy s Jízdem",
+    category: "mobility",
+    reward: 0,
+    serviceBonus: 150,
+    bonusNote: "Sleva se odečte automaticky z prvních dvou jízd.",
+    community: true,
+    summary: "Odvoz po městě přes aplikaci. Zadej kód při registraci a první jízdy máš levněji.",
+    description: "Jízdo jezdí ve 12 českých městech, platíš kartou v aplikaci a cenu vidíš předem.",
+    steps: ["Stáhni si aplikaci Jízdo.", "Při registraci zadej kód od komunity.", "Objednej si první jízdu."],
+    terms: "Jen pro nové uživatele aplikace. Sleva platí 30 dní od registrace.",
+    time: 3,
+    difficulty: "easy",
+    confirmDays: 14,
+    popularity: 1.2,
+  },
+  {
+    partner: "Bistro Kurýr",
+    color: "#ef4444",
+    website: "https://example.com/bistro-kuryr",
+    slug: "bistro-kuryr-objednavka",
+    title: "Jídlo domů se slevou 200 Kč",
+    category: "mobility",
+    reward: 50,
+    serviceBonus: 200,
+    bonusNote: "Sleva 100 Kč na každou z prvních dvou objednávek nad 300 Kč.",
+    community: true,
+    summary: "Rozvoz z restaurací ve tvém městě. S kódem máš první dvě objednávky levněji.",
+    description: "Bistro Kurýr rozváží z více než 3 000 restaurací, doprava je u většiny z nich zdarma.",
+    steps: ["Zaregistruj se v aplikaci Bistro Kurýr.", "Zadej doporučovací kód.", "Objednej jídlo za alespoň 300 Kč."],
+    terms: "Pro nové zákazníky. Slevu nelze kombinovat s jinými kódy.",
+    time: 5,
+    difficulty: "easy",
+    confirmDays: 7,
+    popularity: 1,
+  },
+  {
+    partner: "Nocleh",
+    color: "#0ea5e9",
+    website: "https://example.com/nocleh",
+    slug: "nocleh-prvni-pobyt",
+    title: "Kredit 600 Kč na první ubytování",
+    category: "travel",
+    reward: 0,
+    serviceBonus: 600,
+    bonusNote: "Kredit dostaneš po prvním pobytu nad 2 500 Kč.",
+    community: true,
+    summary: "Apartmány a chaty po celé Evropě. Po prvním pobytu přes doporučení dostaneš kredit.",
+    description: "Nocleh nabízí přes 200 000 ubytování, platbu na místě i bezplatné storno u většiny nabídek.",
+    steps: ["Zaregistruj se přes doporučovací odkaz.", "Rezervuj pobyt za alespoň 2 500 Kč.", "Kredit dostaneš po odhlášení z ubytování."],
+    terms: "Kredit platí 12 měsíců a lze ho využít na další rezervaci.",
+    time: 10,
+    difficulty: "easy",
+    confirmDays: 60,
+    popularity: 0.6,
+  },
+  {
+    partner: "Toulka eSIM",
+    color: "#7c3aed",
+    website: "https://example.com/toulka",
+    slug: "toulka-esim",
+    title: "Data v zahraničí s Toulka eSIM",
+    category: "travel",
+    reward: 100,
+    serviceBonus: 100,
+    bonusNote: "Kredit 100 Kč na první balíček dat.",
+    code: "TOULKA100",
+    summary: "Levná data na cesty v 190 zemích. Bez výměny SIM, aktivace za 2 minuty.",
+    description: "Toulka eSIM ti dá mobilní data v zahraničí za zlomek ceny roamingu.",
+    steps: ["Stáhni aplikaci Toulka.", "Při registraci zadej doporučovací kód.", "Kup první datový balíček."],
+    terms: "Telefon musí podporovat eSIM. Kredit nelze vyplatit.",
+    time: 5,
+    difficulty: "easy",
+    confirmDays: 14,
+    popularity: 0.5,
+  },
 ];
+
+
+/** Referral program details of the original offers: [bonus from the service, how it's paid, our bonus, official code, community codes]. */
+const PROGRAM: Record<string, [number, string, number, string | null, boolean]> = {
+  "horizont-banka-ucet": [1000, "Banka připíše bonus na účet do 30 dnů po 5. platbě kartou.", 500, "HORIZONT1000", true],
+  "nova-banka-ucet-plus": [1500, "Banka pošle bonus po první příchozí platbě nad 1 000 Kč.", 0, null, true],
+  "mincovna-prvni-platba": [500, "Mincovna připíše bonus do aplikace hned po první platbě.", 200, null, true],
+  "kotva-studentsky-ucet": [500, "Banka připíše bonus po třetí platbě kartou.", 300, "KOTVA500", false],
+  "investio-prvni-investice": [500, "Investio ti připíše ETF v hodnotě 500 Kč.", 200, null, true],
+  "sporka-sporici-ucet": [300, "Bonus k úroku připíše Spořka+ po 30 dnech.", 200, null, false],
+  "zeleny-proud-elektrina": [1000, "Sleva 1 000 Kč na první vyúčtování.", 300, "ZELENY1000", true],
+  "plynomat-zmena-dodavatele": [0, "", 600, null, false],
+  "volej-neomezeny-tarif": [300, "Kredit 300 Kč na první fakturu.", 200, null, true],
+  "optika-net-internet": [500, "Sleva 500 Kč na první fakturu za internet.", 300, null, false],
+  "jistota-cestovni-pojisteni": [0, "", 200, null, false],
+  "autoklid-povinne-ruceni": [0, "", 500, null, false],
+  "kosik-express-prvni-nakup": [300, "Kredit 300 Kč na nákup se odečte z první objednávky.", 100, null, true],
+  "vracenka-cashback": [100, "Vracenka připíše bonus po prvním potvrzeném cashbacku.", 50, null, true],
+  "streambox-premium": [0, "", 150, null, false],
+  "jazykovka-7-dni": [0, "", 120, null, false],
+  "fitko-pass-mesicni": [200, "Sleva 200 Kč na první měsíc permanentky.", 0, null, true],
+};
+for (const o of OFFERS) {
+  const p = PROGRAM[o.slug];
+  if (!p) continue;
+  [o.serviceBonus, o.bonusNote, o.reward] = [p[0], p[1], p[2]];
+  o.code = p[3] ?? undefined;
+  o.community = p[4];
+}
 
 const partnerIds = new Map<string, string>();
 for (const o of OFFERS) {
@@ -488,11 +665,15 @@ const offerRows = OFFERS.map((o, i) => ({
   title: o.title,
   category: o.category,
   reward: kc(o.reward),
+  serviceBonus: kc(o.serviceBonus ?? 0),
+  serviceBonusNote: o.bonusNote ?? "",
+  referralCode: o.code ?? null,
+  allowCommunityCodes: !!o.community,
   summary: o.summary,
   description: o.description,
   steps: o.steps,
   terms: o.terms,
-  url: `${o.website}?subid={click_id}`,
+  url: `${o.website}?ref=firststep&subid={click_id}`,
   timeMinutes: o.time,
   difficulty: o.difficulty,
   confirmDays: o.confirmDays,
@@ -608,7 +789,7 @@ function addClaim(
     submittedAt,
     decidedAt,
   });
-  if (status === "approved") {
+  if (status === "approved" && offer.reward > 0) {
     txRows.push({
       userId: user.id,
       type: "reward",
@@ -617,6 +798,8 @@ function addClaim(
       claimId: id,
       createdAt: decidedAt!,
     });
+  }
+  if (status === "approved") {
     const prev = firstApproved.get(user.id);
     if (!prev || decidedAt! < prev) firstApproved.set(user.id, decidedAt!);
   }
@@ -756,13 +939,83 @@ await insertMany(s.transactions, txRows, 300);
 await insertMany(s.payouts, payoutRows);
 await insertMany(s.notifications, notifRows);
 
+/* ------------------------------------------------------------------ */
+/* Community referral codes                                             */
+/* ------------------------------------------------------------------ */
+const ascii = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+const codeRows: (typeof s.referralCodes.$inferInsert & { id: string })[] = [];
+const useRows: (typeof s.referralCodeUses.$inferInsert)[] = [];
+const notifCodeRows: (typeof s.notifications.$inferInsert)[] = [];
+const communityOffers = offerRows.filter((o) => o.allowCommunityCodes);
+const approvedBy = new Set(claimRows.filter((c) => c.status === "approved").map((c) => `${c.userId}:${c.offerId}`));
+for (const o of communityOffers) {
+  // people who already use the service share their own code
+  const sharers = others.filter((u) => approvedBy.has(`${u.id}:${o.id}`)).slice(0, 6);
+  for (const u of sharers) {
+    const first = ascii(u.name.split(" ")[0]!);
+    const byLink = rand() < 0.3;
+    codeRows.push({
+      id: crypto.randomUUID(),
+      offerId: o.id,
+      userId: u.id,
+      code: byLink ? null : `${first}${Math.floor(100 + rand() * 900)}`,
+      url: byLink ? `${OFFERS.find((x) => x.slug === o.slug)!.website}/invite/${first.toLowerCase()}${Math.floor(10 + rand() * 90)}` : null,
+      createdAt: ago(2 + rand() * 60),
+    });
+  }
+}
+// the demo user shares codes for services they already use
+for (const [slug, code] of [
+  ["mincovna-prvni-platba", "JANA-MINCOVNA"],
+  ["kosik-express-prvni-nakup", "JANAKOSIK"],
+] as const) {
+  codeRows.push({ id: crypto.randomUUID(), offerId: offerBySlug.get(slug)!.id, userId: demo.id, code, createdAt: ago(20) });
+}
+// newcomers got codes in rotation (least used first)
+const useCount = new Map<string, number>();
+const claimers = new Map<string, string[]>();
+for (const c of claimRows) {
+  if (!communityOffers.some((o) => o.id === c.offerId)) continue;
+  claimers.set(c.offerId!, [...(claimers.get(c.offerId!) ?? []), c.userId!]);
+}
+for (const o of communityOffers) {
+  const codes = codeRows.filter((c) => c.offerId === o.id);
+  for (const userId of claimers.get(o.id) ?? []) {
+    const options = codes.filter((c) => c.userId !== userId);
+    if (!options.length || rand() < 0.4) continue;
+    options.sort((a, b) => (useCount.get(a.id) ?? 0) - (useCount.get(b.id) ?? 0));
+    const code = options[0]!;
+    useCount.set(code.id, (useCount.get(code.id) ?? 0) + 1);
+    useRows.push({ offerId: o.id, userId, codeId: code.id, createdAt: ago(rand() * 30) });
+    if (code.userId === demo.id) {
+      notifCodeRows.push({
+        userId: demo.id,
+        type: "code_used",
+        title: "Tvůj doporučovací kód dostal nový zájemce",
+        body: `${o.title}. Až se zaregistruje, bonus za doporučení ti pošle přímo služba.`,
+        href: "/moje-kody",
+        createdAt: ago(rand() * 14),
+        isRead: rand() < 0.5,
+      });
+    }
+  }
+}
+await insertMany(s.referralCodes, codeRows);
+await insertMany(s.referralCodeUses, useRows);
+await insertMany(s.notifications, notifCodeRows);
+await insertMany(s.programSuggestions, [
+  { userId: others[3]!.id, name: "Lékárna Zdraví+", url: "https://example.com/zdravi", bonus: "200 Kč sleva na první nákup", createdAt: ago(2) },
+  { userId: others[7]!.id, name: "Autopůjčovna Kolo", url: null, bonus: "Kredit 300 Kč za doporučení", createdAt: ago(5) },
+  { userId: demo.id, name: "Kavárna Zrnko (aplikace)", url: null, bonus: "Káva zdarma pro mě i kamaráda", createdAt: ago(9), status: "added" as const },
+]);
+
 // the demo user has a statement uploaded, so the overview shows spending tips
 const { importStatement, demoStatementCsv } = await import("../src/lib/insights");
 await importStatement(demo.id, demoStatementCsv());
 
 const submitted = claimRows.filter((c) => c.status === "submitted").length;
 console.log(
-  `✓ Seed hotový: ${userRows.length} uživatelů, ${partnerIds.size} partnerů, ${offerRows.length} nabídek, ${claimRows.length} výzev (${submitted} ke schválení), ${payoutRows.length} výběrů (${requested} ke zpracování), ${txRows.length} pohybů v peněženkách`,
+  `✓ Seed hotový: ${userRows.length} uživatelů, ${partnerIds.size} partnerů, ${offerRows.length} programů (${codeRows.length} kódů od komunity), ${claimRows.length} výzev (${submitted} ke schválení), ${payoutRows.length} výběrů (${requested} ke zpracování), ${txRows.length} pohybů v peněženkách`,
 );
 console.log("  Demo účty (heslo: heslo1234): demo@firststep.cz · admin@firststep.cz");
 client.close();

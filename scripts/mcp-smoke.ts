@@ -34,6 +34,8 @@ await call("payouts_list", { status: "requested", limit: 1 });
 await call("users_list", { q: "demo" });
 await call("wallet_show", { user: "demo@firststep.cz" });
 await call("insights_show", { user: "demo@firststep.cz" });
+await call("codes_list", { status: "active", limit: 2 });
+await call("suggestions_list", { status: "new" });
 await call("offer_show", { offer: "neexistuje" }, true);
 
 await client.close();

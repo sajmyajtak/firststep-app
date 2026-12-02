@@ -33,14 +33,14 @@ export default async function MyClaimsPage({ searchParams }: PageProps<"/moje-vy
   const requested = TABS.find((t) => t.id === sp.stav)?.id;
   const tab = requested ?? TABS.find((t) => counts[t.id] > 0)?.id ?? "started";
   const list = all.filter((c) => c.status === tab);
-  const sum = (s: ClaimStatus) => all.filter((c) => c.status === s).reduce((a, c) => a + c.reward, 0);
+  const sum = (s: ClaimStatus) => all.filter((c) => c.status === s).reduce((a, c) => a + c.reward + c.offer.serviceBonus, 0);
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
       <PageHeader
         title="Moje výzvy"
-        description="Všechno, co máš rozjeté, na jednom místě."
-        actions={<ButtonLink href="/nabidky">Najít další nabídky</ButtonLink>}
+        description="Registrace přes doporučení, které máš rozjeté, a bonusy za ně."
+        actions={<ButtonLink href="/nabidky">Najít další bonusy</ButtonLink>}
       />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -74,11 +74,11 @@ export default async function MyClaimsPage({ searchParams }: PageProps<"/moje-vy
               : tab === "submitted"
                 ? "Nic nečeká na ověření"
                 : tab === "approved"
-                  ? "Zatím žádná vyplacená odměna"
+                  ? "Zatím žádná potvrzená registrace"
                   : "Žádná zamítnutá výzva"
           }
-          description="Vyber si nabídku, klikni na Začít a odměna se ti tu objeví."
-          action={<ButtonLink href="/nabidky">Procházet nabídky</ButtonLink>}
+          description="Vyber si program, zaregistruj se přes doporučení a bonus se ti tu objeví."
+          action={<ButtonLink href="/nabidky">Procházet bonusy</ButtonLink>}
         />
       ) : (
         <Card className="divide-y divide-border overflow-hidden">
@@ -95,13 +95,13 @@ export default async function MyClaimsPage({ searchParams }: PageProps<"/moje-vy
                   {c.status === "started" && `Zahájeno ${formatDate(c.startedAt)} · potvrď splnění`}
                   {c.status === "submitted" &&
                     `Odesláno ${formatDate(c.submittedAt ?? c.startedAt)} · ověření obvykle do ${c.offer.confirmDays} dnů`}
-                  {c.status === "approved" && `Vyplaceno ${formatDate(c.decidedAt ?? c.startedAt)}`}
+                  {c.status === "approved" && `Potvrzeno ${formatDate(c.decidedAt ?? c.startedAt)}`}
                   {c.status === "rejected" && (c.adminNote ?? "Zamítnuto")}
                 </p>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1.5">
                 <span className={cn("text-sm font-semibold", c.status === "rejected" ? "text-muted-fg line-through" : "text-money")}>
-                  +{formatMoney(c.reward)}
+                  +{formatMoney(c.reward + c.offer.serviceBonus)}
                 </span>
                 <ClaimStatusBadge status={c.status} />
               </div>

@@ -1,17 +1,26 @@
 "use client";
 
-import { Building2, ClipboardCheck, Gift, LayoutDashboard, Landmark, Users } from "lucide-react";
+import { Building2, ClipboardCheck, Gift, LayoutDashboard, Landmark, Ticket, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-export function AdminNav({ pendingClaims, pendingPayouts }: { pendingClaims: number; pendingPayouts: number }) {
+export function AdminNav({
+  pendingClaims,
+  pendingPayouts,
+  newSuggestions = 0,
+}: {
+  pendingClaims: number;
+  pendingPayouts: number;
+  newSuggestions?: number;
+}) {
   const pathname = usePathname();
   const items = [
     { href: "/admin", label: "Přehled", icon: LayoutDashboard, exact: true },
     { href: "/admin/vyzvy", label: "Ke schválení", icon: ClipboardCheck, count: pendingClaims },
     { href: "/admin/vyplaty", label: "Výplaty", icon: Landmark, count: pendingPayouts },
     { href: "/admin/nabidky", label: "Nabídky", icon: Gift },
+    { href: "/admin/kody", label: "Kódy a návrhy", icon: Ticket, count: newSuggestions },
     { href: "/admin/partneri", label: "Partneři", icon: Building2 },
     { href: "/admin/uzivatele", label: "Uživatelé", icon: Users },
   ];

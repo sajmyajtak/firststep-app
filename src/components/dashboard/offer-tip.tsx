@@ -20,7 +20,7 @@ export function OfferTip({ offer }: { offer: OfferCard }) {
           <span className="mt-0.5 line-clamp-2 block text-sm text-muted-fg">{offer.summary}</span>
           <span className="mt-2 flex flex-wrap items-center gap-2">
             <span className="inline-flex rounded-full bg-action px-2.5 py-0.5 text-xs font-bold text-action-fg">
-              +{formatMoney(offer.reward)}
+              bonus až {formatMoney(offer.reward + offer.serviceBonus)}
             </span>
             <span className="inline-flex items-center gap-1 text-xs text-muted-fg">
               <Clock className="size-3" /> {formatDuration(offer.timeMinutes)}

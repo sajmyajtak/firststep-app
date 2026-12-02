@@ -8,9 +8,10 @@ import { formatMoney } from "@/lib/format";
 export const metadata: Metadata = { title: "Podpora" };
 
 const FAQ: { id?: string; q: string; a: string }[] = [
-  { q: "Proč je FirstStep zdarma?", a: "Platí nám partneři za nové zákazníky. Velkou část provize posíláme tobě jako odměnu. Ty nikdy nic neplatíš." },
-  { q: "Kdy dostanu odměnu?", a: "Po potvrzení partnerem. U každé nabídky vidíš obvyklou dobu ověření; banky čekají třeba na první platby kartou, proto to trvá 30–60 dní." },
-  { q: "Proč mi výzvu zamítli?", a: "Nejčastěji proto, že jsi u partnera už dřív byl(a), nesplnil(a) všechny kroky nebo nezačal(a) přes náš odkaz. Důvod uvidíš u výzvy a můžeš ji poslat znovu." },
+  { q: "Odkud se bonus bere?", a: "Banky a další služby mají programy „doporuč a získej“: kdo se zaregistruje přes doporučení, dostane bonus. Ten posílá přímo služba. U části programů přidáváme bonus i od nás z provize, kterou nám partner platí. Ty nikdy nic neplatíš." },
+  { q: "Kdy dostanu bonus?", a: "Bonus od služby podle jejích podmínek, u bank obvykle 30–60 dní po splnění (např. po prvních platbách kartou). Bonus od nás přistane v peněžence po potvrzení partnerem." },
+  { id: "kody", q: "Jak fungují kódy od komunity?", a: "U programů, kde to podmínky služby dovolují, sdílí lidé svoje doporučovací kódy. Nováčci je dostávají po řadě, aby se bonusy rozdělily férově. Když kód nefunguje, nahlas ho a hned dostaneš jiný; kód, který nahlásí tři lidé, se skryje. Svůj kód přidáš v sekci Moje kódy." },
+  { q: "Proč mi registraci zamítli?", a: "Nejčastěji proto, že jsi u služby už dřív byl(a), nesplnil(a) všechny kroky nebo jsi nezačal(a) přes odkaz s doporučením či bez kódu. Důvod uvidíš v Moje výzvy a můžeš to poslat znovu." },
   { q: "Jak si peníze vyberu?", a: `Aktivuj peněženku zadáním čísla účtu (za aktivaci dostaneš ${formatMoney(WALLET_ACTIVATION_BONUS)}). Výběr je možný od ${formatMoney(MIN_PAYOUT)}.` },
   { id: "pozvanky", q: "Jak fungují pozvánky?", a: `Pošli svůj odkaz nebo kód. Když kamarád splní první výzvu, oba dostanete ${formatMoney(REFERRAL_BONUS)}. Počet pozvaných není omezený, falešné účty ale bonusy ruší.` },
   { q: "Co je denní bonus?", a: "Každý den si můžeš vyzvednout pár korun. Sedmý den v řadě je bonus největší, pak série začíná znovu." },
